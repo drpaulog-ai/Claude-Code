@@ -71,9 +71,6 @@ object BookApi {
     var debugLog: ((String) -> Unit)? = null
     private fun log(msg: String) = debugLog?.invoke(msg)
 
-    private const val BROWSER_UA =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
-
     private fun googleKey() = if (googleApiKey.isBlank()) "" else "&key=${googleApiKey.trim()}"
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun encPath(s: String) = enc(s).replace("+", "%20")
@@ -83,13 +80,11 @@ object BookApi {
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
         c.instanceFollowRedirects = true
-        if (browser) {
-            c.setRequestProperty("User-Agent", BROWSER_UA)
-            c.setRequestProperty("Accept", "text/html,application/xhtml+xml")
-            c.setRequestProperty("Accept-Language", "pt-PT,pt;q=0.9")
-        } else {
-            c.setRequestProperty("User-Agent", "MinhaBiblioteca/1.1 (Android; uso pessoal)")
+        if (!browser) {
+            c.setRequestProperty("User-Agent", "MinhaBiblioteca/1.2 (Android; uso pessoal)")
         }
+        // Wook/Bertrand (Cloudflare): fingir ser o Chrome dá erro 403 porque a ligação
+        // não é de um Chrome real; com o identificador por omissão do Android são aceites.
         try {
             val code = c.responseCode
             val body = if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else null

@@ -11,7 +11,11 @@ import pt.minhabiblioteca.net.SearchMode
 /** Diagnóstico das fontes online, a correr num Android real/emulado. */
 @RunWith(AndroidJUnit4::class)
 class SourcesTest {
-    private fun out(m: String) = Log.i("FONTES", m)
+    private val sb = StringBuilder()
+    private fun out(m: String) {
+        Log.i("FONTES", m)
+        synchronized(sb) { sb.append(m).append(" ¶ ") }
+    }
 
     @Test
     fun palacioDasLagrimas() = runBlocking {
@@ -25,5 +29,7 @@ class SourcesTest {
         out("=== search")
         val s = BookApi.search("palácio das lágrimas", SearchMode.ALL)
         out("RESULTADO pesquisa: ${s.size} resultados; primeiros=${s.take(3).map { it.title + " [" + it.source + "] " + it.coverUrl }}")
+        // Falha de propósito para o registo aparecer no relatório do teste
+        throw AssertionError("DIAGNOSTICO ¶ $sb")
     }
 }

@@ -29,11 +29,22 @@ jobs:
           arch: x86_64
           script: |
             adb logcat -c || true
-            gradle :app:connectedDebugAndroidTest --no-daemon || echo "TESTE FALHOU"
+            gradle :app:connectedDebugAndroidTest --no-daemon > gradle.log 2>&1 || echo "TESTE FALHOU"
             adb logcat -d -s FONTES:I > fontes.log || true
       - name: Publicar resultados
         if: always()
         run: |
+          python3 - <<'PY'
+          import glob, re, html
+          txt = ""
+          for f in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+              txt += open(f, encoding="utf-8", errors="replace").read()
+          m = re.search(r"DIAGNOSTICO(.*?)(</failure>|\tat )", txt, re.S)
+          body = html.unescape(m.group(1)) if m else "SEM RELATORIO: " + open("gradle.log", errors="replace").read()[-6000:]
+          body = body.replace("\n", " ").replace("%", "%25")
+          for i in range(0, min(len(body), 30000), 3000):
+              print("::notice title=diag::" + body[i:i+3000])
+          PY
           [ -f fontes.log ] || { echo "::error::sem fontes.log"; exit 0; }
           sed -E 's/^.*FONTES *: //' fontes.log | tr '\n' '¶' | fold -w 3000 | head -10 | while IFS= read -r chunk; do
             echo "::notice title=fontes::${chunk//%/%25}"

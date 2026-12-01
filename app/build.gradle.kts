@@ -17,6 +17,15 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("biblioteca.keystore")
+            storePassword = "biblioteca"
+            keyAlias = "biblioteca"
+            keyPassword = "biblioteca"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

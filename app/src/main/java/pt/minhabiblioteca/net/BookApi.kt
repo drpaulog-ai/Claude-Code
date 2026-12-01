@@ -416,12 +416,13 @@ object BookApi {
     // ============================================================ Pesquisa
 
     suspend fun search(query: String, mode: SearchMode): List<BookInfo> = coroutineScope {
+        val w = async { io { wookSearch(query) } ?: emptyList() }
         val b = async { io { bertrandSearch(query) } ?: emptyList() }
         val g = async { io { googleSearch(query, mode) } ?: emptyList() }
         val o = async { io { openLibrarySearch(query, mode) } ?: emptyList() }
         val out = LinkedHashMap<String, BookInfo>()
         val seenTitles = HashSet<String>()
-        (b.await() + g.await() + o.await()).forEach { r ->
+        (w.await() + b.await() + g.await() + o.await()).forEach { r ->
             if (r.title.isBlank()) return@forEach
             val titleKey = norm(r.title) + "|" + norm(r.authors.firstOrNull() ?: "")
             val key = r.isbn.ifBlank { titleKey }
@@ -430,6 +431,27 @@ object BookApi {
             seenTitles += titleKey
         }
         out.values.toList()
+    }
+
+    private fun wookSearch(query: String): List<BookInfo> {
+        val html = httpGet("https://www.wook.pt/pesquisa?keyword=${enc(query)}", browser = true) ?: return emptyList()
+        // Se só houver um resultado, a Wook abre logo a página do livro
+        parseWookProduct(html)?.let { return listOf(it) }
+        return html.split(Regex("<li class=\"product[ \"]")).drop(1).take(20).mapNotNull { item ->
+            val a = Regex("<a[^>]+class=\"cover\"[^>]*>").find(item)?.value ?: return@mapNotNull null
+            val path = Regex("href=\"(/livro/[^\"]+)\"").find(a)?.groupValues?.get(1) ?: return@mapNotNull null
+            val title = Regex("aria-label=\"([^\"]+)\"").find(a)?.groupValues?.get(1)?.let { decode(it) }
+                ?: return@mapNotNull null
+            val img = Regex("(?:data-src|src)=\"(https://img\\.wook\\.pt/[^\" ]+)").find(item)?.groupValues?.get(1) ?: ""
+            val author = Regex("href=\"/autor/[^\"]+\"[^>]*>([^<]+)</a>").find(item)?.groupValues?.get(1)?.let { decode(it) }
+            BookInfo(
+                title = title,
+                authors = listOfNotNull(author),
+                coverUrl = decode(img),
+                storePath = path,
+                source = "Wook",
+            )
+        }
     }
 
     private fun bertrandSearch(query: String): List<BookInfo> {

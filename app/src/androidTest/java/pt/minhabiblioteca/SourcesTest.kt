@@ -26,8 +26,8 @@ class SourcesTest {
         out("RESULTADO capa-por-titulo='$cover'")
         val s = BookApi.search("palácio das lágrimas", SearchMode.ALL)
         out("RESULTADO pesquisa: ${s.size}; primeiros=${s.take(3).map { it.title + " / " + it.authors + " [" + it.source + "] " + it.coverUrl }}")
-        val e = s.firstOrNull { it.source == "Bertrand" }?.let { BookApi.enrich(it) }
-        out("RESULTADO enrich bertrand: isbn=${e?.isbn} titulo='${e?.title}' capa='${e?.coverUrl}'")
+        val e = s.firstOrNull { it.source == "Wook" || it.source == "Bertrand" }?.let { BookApi.enrich(it) }
+        out("RESULTADO enrich loja: isbn=${e?.isbn} titulo='${e?.title}' capa='${e?.coverUrl}'")
         throw AssertionError("DIAGNOSTICO ¶ $sb")
     }
 }

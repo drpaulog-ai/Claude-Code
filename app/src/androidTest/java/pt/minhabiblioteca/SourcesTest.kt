@@ -18,7 +18,7 @@ class SourcesTest {
     }
 
     @Test
-    fun palacioDasLagrimas() = runBlocking {
+    fun palacioDasLagrimas(): Unit = runBlocking {
         BookApi.debugLog = { out(it) }
         out("=== lookupIsbn")
         val info = BookApi.lookupIsbn("9789895874125")

@@ -1,0 +1,12 @@
+name: Testar fontes
+on:
+  push:
+    paths: ["probe/**"]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash probe/probe.sh 1
+      - run: bash probe/probe.sh 2

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,6 +34,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +63,7 @@ import pt.minhabiblioteca.net.SearchMode
 @Composable
 fun AddScreen(vm: LibraryViewModel, onEdit: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var pendingQuery by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(topBar = { TopAppBar(title = { Text("Adicionar livro") }) }) { p ->
         Column(
             Modifier
@@ -68,15 +71,77 @@ fun AddScreen(vm: LibraryViewModel, onEdit: () -> Unit) {
                 .fillMaxSize()
         ) {
             TabRow(selectedTabIndex = tab) {
-                listOf("Câmara", "ISBN", "Pesquisar").forEachIndexed { i, t ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
+                listOf("Código", "Capa", "ISBN", "Pesquisar").forEachIndexed { i, t ->
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) })
                 }
             }
             when (tab) {
                 0 -> ScanTab(vm, onEdit)
-                1 -> IsbnTab(vm, onEdit)
-                else -> SearchTab(vm, onEdit)
+                1 -> CoverTab(onSearch = { q -> pendingQuery = q; tab = 3 })
+                2 -> IsbnTab(vm, onEdit)
+                else -> SearchTab(vm, onEdit, initialQuery = pendingQuery, onConsumed = { pendingQuery = null })
             }
+        }
+    }
+}
+
+@Composable
+private fun CoverTab(onSearch: (String) -> Unit) {
+    var lines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var message by remember { mutableStateOf("Fotografe a capa do livro: o texto (título, autor) é lido e pesquisado online.") }
+    var shotKey by remember { mutableIntStateOf(0) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        if (lines.isEmpty()) {
+            key(shotKey) {
+                CoverReader(
+                    onLines = { l ->
+                        lines = l.take(12)
+                        selected = l.take(3).toSet()
+                        message = "Escolha as linhas que correspondem ao título e ao autor:"
+                    },
+                    onError = { message = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+            Text(message, modifier = Modifier.padding(top = 12.dp))
+        } else {
+            Text(message, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 8.dp))
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                items(lines) { line ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selected = if (line in selected) selected - line else selected + line }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Checkbox(checked = line in selected, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(line)
+                    }
+                }
+            }
+            val query = lines.filter { it in selected }.joinToString(" ")
+            Button(
+                onClick = { onSearch(query) },
+                enabled = query.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) { Text("Pesquisar \"${query.take(40)}\"") }
+            OutlinedButton(
+                onClick = { lines = emptyList(); shotKey++ },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Fotografar de novo") }
         }
     }
 }
@@ -197,7 +262,12 @@ private fun IsbnTab(vm: LibraryViewModel, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun SearchTab(vm: LibraryViewModel, onEdit: () -> Unit) {
+private fun SearchTab(
+    vm: LibraryViewModel,
+    onEdit: () -> Unit,
+    initialQuery: String? = null,
+    onConsumed: () -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(SearchMode.ALL) }
@@ -212,6 +282,15 @@ private fun SearchTab(vm: LibraryViewModel, onEdit: () -> Unit) {
             results = vm.searchOnline(q.trim(), mode)
             searched = true
             busy = false
+        }
+    }
+
+    LaunchedEffect(initialQuery) {
+        if (initialQuery != null) {
+            q = initialQuery
+            mode = SearchMode.ALL
+            onConsumed()
+            doSearch()
         }
     }
 
@@ -255,7 +334,7 @@ private fun SearchTab(vm: LibraryViewModel, onEdit: () -> Unit) {
                     headlineContent = { Text(r.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
                         Text(
-                            listOf(r.authors.joinToString(", "), r.year, r.isbn).filter { it.isNotBlank() }.joinToString(" · "),
+                            listOf(r.authors.joinToString(", "), r.year, r.source).filter { it.isNotBlank() }.joinToString(" · "),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

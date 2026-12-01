@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +66,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -103,6 +106,10 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                                     val d = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
                                     exportLauncher.launch("biblioteca-$d.json")
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Chave Google Books (opcional)") },
+                                onClick = { menu = false; keyDialog = true }
                             )
                             DropdownMenuItem(
                                 text = { Text("Importar cópia de segurança") },
@@ -169,5 +176,31 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                 }
             }
         }
+    }
+
+    if (keyDialog) {
+        var key by remember { mutableStateOf(vm.googleKey) }
+        AlertDialog(
+            onDismissRequest = { keyDialog = false },
+            title = { Text("Chave Google Books") },
+            text = {
+                Column {
+                    Text(
+                        "Opcional. Sem chave, a Google Books usa uma quota partilhada que esgota com frequência. " +
+                            "As fontes portuguesas (PORBASE, Wook, Bertrand) funcionam sem chave.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { key = it },
+                        label = { Text("Chave da API") },
+                        singleLine = true,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.updateGoogleKey(key); keyDialog = false }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { keyDialog = false }) { Text("Cancelar") } }
+        )
     }
 }

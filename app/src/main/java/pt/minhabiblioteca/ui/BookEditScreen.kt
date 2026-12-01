@@ -83,7 +83,7 @@ fun BookEditScreen(vm: LibraryViewModel, id: Long, onDone: () -> Unit) {
                 Notice("Este livro já está na sua biblioteca: «${it.title}». Se guardar, fica duplicado.", error = true)
             }
             if (isNew && form.title.isBlank() && form.isbn.isNotBlank()) {
-                Notice("Não foram encontrados dados online para este ISBN. Preencha os campos manualmente.")
+                Notice("Este ISBN não foi encontrado na PORBASE, Wook, Google Books nem Open Library (ou não houve ligação à internet). Preencha os campos ou volte atrás e use o separador Capa.")
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {

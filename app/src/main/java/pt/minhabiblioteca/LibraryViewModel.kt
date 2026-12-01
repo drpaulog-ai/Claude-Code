@@ -41,6 +41,20 @@ enum class SortMode(val label: String) {
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val dao = AppDatabase.get(app).bookDao()
+    private val prefs = app.getSharedPreferences("definicoes", android.content.Context.MODE_PRIVATE)
+
+    var googleKey by mutableStateOf(prefs.getString("google_key", "") ?: "")
+        private set
+
+    init {
+        BookApi.googleApiKey = googleKey
+    }
+
+    fun updateGoogleKey(key: String) {
+        googleKey = key.trim()
+        BookApi.googleApiKey = googleKey
+        prefs.edit().putString("google_key", googleKey).apply()
+    }
 
     val query = MutableStateFlow("")
     val mode = MutableStateFlow(SearchMode.ALL)
@@ -96,7 +110,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun quickAdd(isbn: String): String {
         dao.byIsbn(isbn)?.let { return "Já existe: ${it.title}" }
         val info = BookApi.lookupIsbn(isbn)
-            ?: return "Sem dados para $isbn — adicione pela aba ISBN"
+            ?: return "Sem dados online para $isbn — use o separador Capa ou ISBN"
         dao.insert(info.toBook())
         return "✓ Adicionado: ${info.title}"
     }

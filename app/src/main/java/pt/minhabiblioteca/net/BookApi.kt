@@ -66,6 +66,11 @@ object BookApi {
     @Volatile
     var googleApiKey: String = ""
 
+    /** Registo de diagnóstico (pedidos e resultados). */
+    @Volatile
+    var debugLog: ((String) -> Unit)? = null
+    private fun log(msg: String) = debugLog?.invoke(msg)
+
     private const val BROWSER_UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
@@ -86,11 +91,15 @@ object BookApi {
             c.setRequestProperty("User-Agent", "MinhaBiblioteca/1.1 (Android; uso pessoal)")
         }
         try {
-            if (c.responseCode in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else null
+            val code = c.responseCode
+            val body = if (code in 200..299) c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else null
+            log("GET $url -> $code (${body?.length ?: 0} chars) final=${c.url}")
+            body
         } finally {
             c.disconnect()
         }
     } catch (e: Exception) {
+        log("GET $url -> ERRO ${e.javaClass.simpleName}: ${e.message}")
         null
     }
 
@@ -118,7 +127,7 @@ object BookApi {
     }
 
     private suspend fun <T> io(block: () -> T?): T? = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        runCatching { block() }.getOrNull()
+        runCatching { block() }.onFailure { log("ERRO interno: $it") }.getOrNull()
     }
 
     // ================================================================= ISBN
@@ -129,7 +138,9 @@ object BookApi {
         val google = async { io { googleByIsbn(isbn) } }
         val ol = async { io { openLibraryByIsbn(isbn) } }
         val olSeries = async { io { openLibrarySeries(isbn) } }
-        val merged = listOfNotNull(wook.await(), porbase.await(), google.await(), ol.await())
+        val parts = listOfNotNull(wook.await(), porbase.await(), google.await(), ol.await())
+        parts.forEach { log("FONTE ${it.source}: titulo='${it.title}' capa='${it.coverUrl}'") }
+        val merged = parts
             .reduceOrNull { a, b -> merge(a, b) } ?: return@coroutineScope null
         val series = olSeries.await()
         if (merged.series.isBlank() && !series.isNullOrBlank()) merged.copy(series = series) else merged

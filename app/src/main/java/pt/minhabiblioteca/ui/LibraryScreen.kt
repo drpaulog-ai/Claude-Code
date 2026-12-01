@@ -1,0 +1,173 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package pt.minhabiblioteca.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import pt.minhabiblioteca.LibraryViewModel
+import pt.minhabiblioteca.SortMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
+    val books by vm.books.collectAsStateWithLifecycle()
+    val total by vm.total.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
+    val sort by vm.sort.collectAsStateWithLifecycle()
+
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var menu by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = vm.exportTo(ctx.contentResolver, uri)
+            snackbar.showSnackbar(if (ok) "Cópia de segurança exportada" else "Erro ao exportar")
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val n = vm.importFrom(ctx.contentResolver, uri)
+            snackbar.showSnackbar(if (n >= 0) "$n livros importados" else "Ficheiro inválido")
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("A Minha Biblioteca") },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            SortMode.entries.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text("Ordenar: ${s.label}") },
+                                    onClick = { vm.sort.value = s; menu = false },
+                                    leadingIcon = if (s == sort) {
+                                        { Icon(Icons.Filled.Check, null) }
+                                    } else null
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Exportar cópia de segurança") },
+                                onClick = {
+                                    menu = false
+                                    val d = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                                    exportLauncher.launch("biblioteca-$d.json")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Importar cópia de segurança") },
+                                onClick = {
+                                    menu = false
+                                    importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Adicionar livro") }
+        },
+        snackbarHost = { SnackbarHost(snackbar) }
+    ) { p ->
+        Column(
+            Modifier
+                .padding(p)
+                .fillMaxSize()
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { vm.query.value = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                placeholder = { Text("Pesquisar autor, título, tema, colecção…") },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Filled.Clear, "Limpar") } }
+                } else null,
+                singleLine = true
+            )
+            ModeChips(mode) { vm.mode.value = it }
+            Text(
+                if (query.isBlank()) "$total livros" else "${books.size} de $total livros",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            if (total == 0) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("A sua biblioteca está vazia", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Toque em + para adicionar livros com a câmara, pelo ISBN ou pesquisando o autor ou título.",
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            } else {
+                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                    items(books, key = { it.id }) { b ->
+                        BookRow(b) { onOpen(b.id) }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}

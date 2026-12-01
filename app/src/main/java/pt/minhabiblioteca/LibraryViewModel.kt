@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +27,7 @@ import pt.minhabiblioteca.data.AppDatabase
 import pt.minhabiblioteca.data.Book
 import pt.minhabiblioteca.data.bookFromJson
 import pt.minhabiblioteca.data.norm
+import pt.minhabiblioteca.data.splitList
 import pt.minhabiblioteca.data.toJson
 import pt.minhabiblioteca.data.withSearchFields
 import pt.minhabiblioteca.net.BookApi
@@ -111,15 +113,52 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         dao.byIsbn(isbn)?.let { return "Já existe: ${it.title}" }
         val info = BookApi.lookupIsbn(isbn)
             ?: return "Sem dados online para $isbn — use o separador Capa ou ISBN"
-        dao.insert(info.toBook())
+        val b = info.toBook()
+        val id = dao.insert(b)
+        if (b.coverUrl.isBlank()) runCatching { fetchCover(b.copy(id = id), replace = false) }
         return "✓ Adicionado: ${info.title}"
     }
 
     fun save(book: Book) = viewModelScope.launch {
-        val b = book.withSearchFields()
-        if (b.id == 0L) dao.insert(b) else dao.update(b)
+        var b = book.withSearchFields()
+        if (b.id == 0L) b = b.copy(id = dao.insert(b)) else dao.update(b)
         draft = null
+        if (b.coverUrl.isBlank()) fetchCover(b, replace = false)
     }
+
+    /** Procura a capa online e guarda-a. Devolve true se encontrou. */
+    suspend fun fetchCover(b: Book, replace: Boolean): Boolean {
+        val url = BookApi.findCover(b.isbn, b.title, b.authors.splitList().firstOrNull() ?: "") ?: return false
+        val current = dao.get(b.id) ?: return false
+        if (replace || current.coverUrl.isBlank()) dao.update(current.copy(coverUrl = url))
+        return true
+    }
+
+    /** Só procura (para o ecrã de edição, antes de guardar). */
+    suspend fun findCoverFor(b: Book): String? =
+        BookApi.findCover(b.isbn, b.title, b.authors.splitList().firstOrNull() ?: "")
+
+    /** Estado da procura de capas em falta (null = parada). */
+    var coverStatus by mutableStateOf<String?>(null)
+        private set
+
+    fun fillMissingCovers() {
+        if (coverStatus != null) return
+        viewModelScope.launch {
+            val missing = dao.getAll().filter { it.coverUrl.isBlank() }
+            var found = 0
+            missing.forEachIndexed { i, b ->
+                coverStatus = "A procurar capas… ${i + 1} de ${missing.size}"
+                if (runCatching { fetchCover(b, replace = false) }.getOrDefault(false)) found++
+                delay(300)
+            }
+            coverStatus = null
+            coverResult = if (missing.isEmpty()) "Todos os livros já têm capa" else "$found de ${missing.size} capas encontradas"
+        }
+    }
+
+    /** Mensagem final da procura de capas, para mostrar uma vez. */
+    var coverResult by mutableStateOf<String?>(null)
 
     fun delete(book: Book) = viewModelScope.launch { dao.delete(book) }
 

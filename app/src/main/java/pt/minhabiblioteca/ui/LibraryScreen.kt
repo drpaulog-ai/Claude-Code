@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,14 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
+
+    val coverResult = vm.coverResult
+    LaunchedEffect(coverResult) {
+        if (coverResult != null) {
+            snackbar.showSnackbar(coverResult)
+            vm.coverResult = null
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -108,6 +118,10 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("Procurar capas em falta") },
+                                onClick = { menu = false; vm.fillMissingCovers() }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Chave Google Books (opcional)") },
                                 onClick = { menu = false; keyDialog = true }
                             )
@@ -147,6 +161,14 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                 singleLine = true
             )
             ModeChips(mode) { vm.mode.value = it }
+            vm.coverStatus?.let { status ->
+                LinearProgressIndicator(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+                Text(status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            }
             Text(
                 if (query.isBlank()) "$total livros" else "${books.size} de $total livros",
                 style = MaterialTheme.typography.labelMedium,

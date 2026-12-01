@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +33,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import pt.minhabiblioteca.LibraryViewModel
 import pt.minhabiblioteca.data.Book
 
@@ -45,6 +48,9 @@ fun BookEditScreen(vm: LibraryViewModel, id: Long, onDone: () -> Unit) {
     var loaded by remember { mutableStateOf(false) }
     var form by remember { mutableStateOf(Book()) }
     var duplicate by remember { mutableStateOf<Book?>(null) }
+    var coverBusy by remember { mutableStateOf(false) }
+    var coverMsg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val isNew = id == 0L
 
     LaunchedEffect(id) {
@@ -92,6 +98,26 @@ fun BookEditScreen(vm: LibraryViewModel, id: Long, onDone: () -> Unit) {
                 Column {
                     Text(form.title.ifBlank { "Sem título" }, style = MaterialTheme.typography.titleMedium)
                     Text(form.authors, style = MaterialTheme.typography.bodyMedium)
+                    if (coverBusy) {
+                        CircularProgressIndicator(Modifier.padding(top = 8.dp).size(24.dp))
+                    } else {
+                        TextButton(
+                            enabled = form.title.isNotBlank() || form.isbn.isNotBlank(),
+                            onClick = {
+                                coverBusy = true
+                                coverMsg = null
+                                scope.launch {
+                                    val url = vm.findCoverFor(form)
+                                    coverBusy = false
+                                    if (url != null) form = form.copy(coverUrl = url) else coverMsg = "Capa não encontrada"
+                                }
+                            }
+                        ) { Text(if (form.coverUrl.isBlank()) "Procurar capa online" else "Procurar outra capa") }
+                    }
+                    coverMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (form.coverUrl.isBlank() && !coverBusy && coverMsg == null) {
+                        Text("Se ficar sem capa, é procurada automaticamente ao guardar.", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))

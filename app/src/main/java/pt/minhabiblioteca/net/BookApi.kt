@@ -168,6 +168,31 @@ object BookApi {
         return merge(full, base)
     }
 
+    /**
+     * Procura uma capa online: primeiro pelo ISBN; se não houver, pesquisa título + autor
+     * nas livrarias (capa grande da Wook), Google Books e Open Library.
+     */
+    suspend fun findCover(isbn: String, title: String, author: String): String? {
+        if (isbn.isNotBlank()) {
+            lookupIsbn(isbn)?.coverUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        if (title.isBlank()) return null
+        val nt = norm(title)
+        val query = listOf(title, author).filter { it.isNotBlank() }.joinToString(" ")
+        val candidates = search(query, SearchMode.ALL).filter { r ->
+            val rt = norm(r.title)
+            rt.isNotBlank() && (rt.contains(nt) || nt.contains(rt))
+        }
+        for (c in candidates.take(3)) {
+            if (c.storePath.isNotBlank()) {
+                io { httpGet("https://www.wook.pt${c.storePath}", browser = true)?.let { parseWookProduct(it) } }
+                    ?.coverUrl?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+            if (c.coverUrl.isNotBlank()) return c.coverUrl
+        }
+        return null
+    }
+
     // ---------------------------------------------------------------- Wook
 
     private fun wookByIsbn(isbn: String): BookInfo? {

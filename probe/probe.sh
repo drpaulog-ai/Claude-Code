@@ -1,40 +1,25 @@
 #!/bin/bash
-# Testa fontes de dados de livros e emite anotações com o resultado
-probe() {
-  local name="$1" url="$2"
-  local raw code body final
-  raw=$(curl -sL -m 25 -A "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36" -w '\n%{http_code} %{url_effective}' "$url")
-  code=$(echo "$raw" | tail -1)
-  body=$(echo "$raw" | sed '$d' | tr '\n\r\t' '   ' | sed 's/  */ /g')
-  local hit="nao"
-  echo "$body" | grep -qiE "l.grimas|lagrimas|anjo branco" && hit="SIM"
-  local snip
-  snip=$(echo "$body" | grep -oiE '.{0,250}(l.grimas|lagrimas|anjo branco).{0,350}' | head -1)
-  [ -z "$snip" ] && snip="${body:0:500}"
-  snip="${snip//%/%25}"
-  echo "::notice title=$name|$hit|$code::${snip}"
-}
+UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
+note() { local t="$1"; shift; local m="$*"; m="${m//%/%25}"; echo "::notice title=$t::${m:0:3500}"; }
+flat() { tr '\n\r\t' '   ' | sed 's/  */ /g'; }
 N=9789895874125
 O=9789896163907
 case "$1" in
 1)
-probe "google-isbn-novo" "https://www.googleapis.com/books/v1/volumes?q=isbn:$N"
-probe "google-isbn-antigo" "https://www.googleapis.com/books/v1/volumes?q=isbn:$O"
-probe "openlib-novo" "https://openlibrary.org/api/books?bibkeys=ISBN:$N&format=json&jscmd=data"
-probe "porbase-dc-xml-novo" "http://urn.porbase.org/isbn/dc/xml?id=$N"
-probe "porbase-dc-xml-antigo" "http://urn.porbase.org/isbn/dc/xml?id=$O"
-probe "porbase-json-antigo" "http://urn.porbase.org/isbn/json?id=$O"
-probe "porbase-unimarc-antigo" "https://urn.porbase.org/isbn/unimarc/txt?id=$O"
-probe "porbase-unimarc-novo" "https://urn.porbase.org/isbn/unimarc/txt?id=$N"
+note dc-novo "$(curl -sL -m 25 "https://urn.porbase.org/isbn/dc/xml?id=$N" | flat)"
+note dc-antigo "$(curl -sL -m 25 "https://urn.porbase.org/isbn/dc/xml?id=$O" | flat)"
+# colecção ex.: livro numa colecção conhecida (Mil Folhas)
+note dc-colecao "$(curl -sL -m 25 "https://urn.porbase.org/isbn/dc/xml?id=9789727595365" | flat)"
+note unimarc-novo "$(curl -sL -m 25 "https://urn.porbase.org/isbn/unimarc/txt?id=$N" | sed 's/<[^>]*>//g' | flat)"
+note dc-naoexiste "$(curl -sL -m 25 "https://urn.porbase.org/isbn/dc/xml?id=9780000000002" | flat)"
 ;;
 2)
-probe "bertrand-novo" "https://www.bertrand.pt/pesquisa/$N"
-probe "wook-novo" "https://www.wook.pt/pesquisa?keyword=$N"
-probe "fnac-novo" "https://www.fnac.pt/SearchResult/ResultList.aspx?Search=$N"
-probe "google-texto-novo" "https://www.googleapis.com/books/v1/volumes?q=pal%C3%A1cio+das+l%C3%A1grimas+rodrigues+dos+santos"
-probe "openlib-search" "https://openlibrary.org/search.json?q=palacio+das+lagrimas+rodrigues&fields=title,isbn&limit=3"
-probe "continente-novo" "https://www.continente.pt/pesquisa/?q=$N"
-probe "porbase-sru-antigo" "https://urn.porbase.org/isbn/sru?query=$O"
-probe "porbase-dc-json-antigo" "https://urn.porbase.org/isbn/dc/json?id=$O"
+P=$(curl -sL -m 25 -A "$UA" "https://www.wook.pt/pesquisa?keyword=$N")
+note wook-meta "$(echo "$P" | grep -oiE '<meta[^>]+(og:|twitter:|itemprop)[^>]*>' | head -30 | flat)"
+note wook-ldjson "$(echo "$P" | tr '\n' ' ' | grep -oiE '<script type="application/ld\+json">.{0,3000}' | head -2 | flat)"
+note wook-detalhes "$(echo "$P" | flat | grep -oiE '.{0,100}(Editor|Coleção|Colecção|Páginas|Temas|Género).{0,400}' | head -5)"
+B=$(curl -sL -m 25 -A "$UA" "https://www.bertrand.pt/pesquisa/$N")
+note bertrand-tile "$(echo "$B" | flat | grep -oiE 'id="search-[0-9]+".{0,2500}' | head -1)"
+note wook-titulo "$(curl -sL -m 25 -A "$UA" "https://www.wook.pt/pesquisa?keyword=pal%C3%A1cio%20das%20l%C3%A1grimas" | flat | grep -oiE '.{0,300}/livro/.{0,500}' | head -2)"
 ;;
 esac

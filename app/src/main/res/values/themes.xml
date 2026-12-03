@@ -1,4 +1,4 @@
 <resources>
     <style name="Theme.Biblioteca" parent="android:Theme.Material.Light.NoActionBar" />
-    <color name="ic_launcher_background">#6D4C41</color>
+    <color name="ic_launcher_background">#F3E3C3</color>
 </resources>

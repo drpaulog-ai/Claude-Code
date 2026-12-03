@@ -99,7 +99,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("A Minha Biblioteca") },
+                title = { Text("Biblioteca Pessoal") },
                 actions = {
                     IconButton(onClick = { vm.toggleView() }) {
                         if (vm.viewMode == ViewMode.SHELF) Icon(Icons.Filled.ViewList, "Ver em lista")

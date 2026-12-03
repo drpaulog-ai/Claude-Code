@@ -46,7 +46,9 @@ jobs:
             adb shell am force-stop pt.minhabiblioteca
             adb shell "run-as pt.minhabiblioteca sqlite3 databases/biblioteca.db" < old.sql > shots/sql.txt 2>&1 || echo "sqlite falhou" >> shots/sql.txt
             adb shell "run-as pt.minhabiblioteca sqlite3 databases/biblioteca.db 'select count(*), user_version from books, pragma_user_version'" >> shots/sql.txt 2>&1 || true
+            adb logcat -c || true
             gradle :app:connectedDebugAndroidTest --no-daemon > gradle.log 2>&1 || echo "TESTE TERMINADO"
+            adb logcat -d -v brief AndroidRuntime:E TestRunner:* FONTES:I *:S > shots/logcat.txt 2>&1 || true
             adb pull /data/local/tmp/1-estante.png shots/ || true
             adb pull /data/local/tmp/2-livro.png shots/ || true
             adb pull /data/local/tmp/3-emprestar.png shots/ || true
@@ -61,6 +63,9 @@ jobs:
               txt += open(f, encoding="utf-8", errors="replace").read()
           m = re.search(r"DIAGNOSTICO(.*?)(</failure>|\tat )", txt, re.S)
           body = html.unescape(m.group(1)) if m else "SEM RELATORIO: " + (html.unescape(txt)[:3000] if txt else open("gradle.log", errors="replace").read()[-6000:])
+          if os.path.exists("shots/logcat.txt"):
+              lc = open("shots/logcat.txt", errors="replace").read()
+              body = "LOGCAT: " + lc[-9000:] + " ¶ " + body
           if os.path.exists("shots/sql.txt"):
               body = "SQL: " + open("shots/sql.txt", errors="replace").read() + " ¶ " + body
           body = body.replace("\n", " ").replace("%", "%25")

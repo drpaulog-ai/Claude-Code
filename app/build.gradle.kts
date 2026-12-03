@@ -16,6 +16,7 @@ android {
         versionCode = 5
         versionName = "1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "A Minha Biblioteca"
     }
 
     signingConfigs {
@@ -30,6 +31,14 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+        }
+        // App separada, instala-se ao lado da versão anterior (dados próprios)
+        create("nova") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".nova"
+            manifestPlaceholders["appLabel"] = "Biblioteca (nova)"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
         }
     }
     compileOptions {

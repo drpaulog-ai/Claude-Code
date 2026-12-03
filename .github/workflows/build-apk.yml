@@ -23,7 +23,7 @@ jobs:
       - name: Compilar
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --no-daemon 2>&1 | tee build.log || {
+          gradle :app:assembleDebug :app:assembleNova --no-daemon 2>&1 | tee build.log || {
             grep -E "^e: |error:|What went wrong" -A3 build.log | head -60 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
             exit 1
           }
@@ -41,3 +41,9 @@ jobs:
             --target "${{ github.sha }}" \
             --title "A Minha Biblioteca — última versão" \
             --notes "APK gerado automaticamente a partir do ramo minha-biblioteca."
+          cp app/build/outputs/apk/nova/app-nova.apk MinhaBiblioteca-Nova.apk
+          gh release delete biblioteca-nova --yes --cleanup-tag || true
+          gh release create biblioteca-nova MinhaBiblioteca-Nova.apk \
+            --target "${{ github.sha }}" \
+            --title "Biblioteca (nova) — app separada" \
+            --notes "Instala-se ao lado da app anterior, sem a substituir."

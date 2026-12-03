@@ -39,7 +39,7 @@ interface BookDao {
         """
         SELECT * FROM books WHERE
           (:mode = 0 AND (searchTitle LIKE :q OR searchAuthors LIKE :q OR searchSubjects LIKE :q
-                          OR searchSeries LIKE :q OR isbn LIKE :q))
+                          OR searchSeries LIKE :q OR searchExtra LIKE :q OR isbn LIKE :q))
           OR (:mode = 1 AND searchAuthors LIKE :q)
           OR (:mode = 2 AND searchTitle LIKE :q)
           OR (:mode = 3 AND searchSubjects LIKE :q)

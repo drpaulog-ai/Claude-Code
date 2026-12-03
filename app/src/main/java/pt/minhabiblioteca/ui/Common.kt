@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +51,11 @@ fun Cover(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ModeChips(selected: SearchMode, onSelect: (SearchMode) -> Unit) {
+fun ModeChips(
+    selected: SearchMode,
+    extra: @Composable RowScope.() -> Unit = {},
+    onSelect: (SearchMode) -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -61,6 +66,7 @@ fun ModeChips(selected: SearchMode, onSelect: (SearchMode) -> Unit) {
         SearchMode.entries.forEach { m ->
             FilterChip(selected = m == selected, onClick = { onSelect(m) }, label = { Text(m.label) })
         }
+        extra()
     }
 }
 
@@ -78,6 +84,13 @@ fun BookRow(b: Book, onClick: () -> Unit) {
                 val extra = listOf(b.series, b.year).filter { it.isNotBlank() }.joinToString(" · ")
                 if (extra.isNotBlank()) {
                     Text(extra, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (b.loanedTo.isNotBlank()) {
+                    Text(
+                        "Emprestado a ${b.loanedTo}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
         },

@@ -35,6 +35,10 @@ import pt.minhabiblioteca.net.BookInfo
 import pt.minhabiblioteca.net.SearchMode
 import pt.minhabiblioteca.net.toBook
 
+enum class ViewMode { SHELF, LIST }
+
+private data class Filters(val q: String, val mode: SearchMode, val sort: SortMode, val loanedOnly: Boolean)
+
 enum class SortMode(val label: String) {
     RECENT("Mais recentes"), TITLE("Título"), AUTHOR("Autor"), SERIES("Colecção")
 }
@@ -48,8 +52,30 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     var googleKey by mutableStateOf(prefs.getString("google_key", "") ?: "")
         private set
 
+    var viewMode by mutableStateOf(if (prefs.getString("vista", "estante") == "lista") ViewMode.LIST else ViewMode.SHELF)
+        private set
+    var groupByLocation by mutableStateOf(prefs.getBoolean("agrupar_local", false))
+        private set
+
+    fun toggleView() {
+        viewMode = if (viewMode == ViewMode.SHELF) ViewMode.LIST else ViewMode.SHELF
+        prefs.edit().putString("vista", if (viewMode == ViewMode.LIST) "lista" else "estante").apply()
+    }
+
+    fun toggleGroupByLocation() {
+        groupByLocation = !groupByLocation
+        prefs.edit().putBoolean("agrupar_local", groupByLocation).apply()
+    }
+
     init {
         BookApi.googleApiKey = googleKey
+        // Atualiza os campos de pesquisa (ex.: depois de atualizar a app)
+        viewModelScope.launch {
+            dao.getAll().forEach { b ->
+                val n = b.withSearchFields()
+                if (n != b) dao.update(n)
+            }
+        }
     }
 
     fun updateGoogleKey(key: String) {
@@ -61,10 +87,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     val query = MutableStateFlow("")
     val mode = MutableStateFlow(SearchMode.ALL)
     val sort = MutableStateFlow(SortMode.RECENT)
+    val loanedOnly = MutableStateFlow(false)
 
-    val books: StateFlow<List<Book>> = combine(query, mode, sort) { q, m, s -> Triple(q, m, s) }
-        .flatMapLatest { (q, m, s) ->
-            dao.search("%${norm(q)}%", m.ordinal).map { sortList(it, s) }
+    val books: StateFlow<List<Book>> = combine(query, mode, sort, loanedOnly) { q, m, s, l -> Filters(q, m, s, l) }
+        .flatMapLatest { f ->
+            dao.search("%${norm(f.q)}%", f.mode.ordinal).map { list ->
+                sortList(if (f.loanedOnly) list.filter { it.loanedTo.isNotBlank() } else list, f.sort)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -159,6 +188,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mensagem final da procura de capas, para mostrar uma vez. */
     var coverResult by mutableStateOf<String?>(null)
+
+    fun setLocation(b: Book, location: String) = save(b.copy(location = location.trim()))
+
+    fun lend(b: Book, to: String) =
+        save(b.copy(loanedTo = to.trim(), loanedAt = if (b.loanedTo.isBlank()) System.currentTimeMillis() else b.loanedAt ?: System.currentTimeMillis()))
+
+    fun giveBack(b: Book) = save(b.copy(loanedTo = "", loanedAt = null))
 
     fun delete(book: Book) = viewModelScope.launch { dao.delete(book) }
 

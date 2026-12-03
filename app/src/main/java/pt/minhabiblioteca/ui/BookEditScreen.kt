@@ -135,6 +135,12 @@ fun BookEditScreen(vm: LibraryViewModel, id: Long, onDone: () -> Unit) {
             }
             Field("Idioma", form.language) { form = form.copy(language = it) }
             Field("Localização (estante, divisão…)", form.location) { form = form.copy(location = it) }
+            Field("Emprestado a (vazio = está consigo)", form.loanedTo) {
+                form = form.copy(
+                    loanedTo = it,
+                    loanedAt = if (it.isBlank()) null else form.loanedAt ?: System.currentTimeMillis()
+                )
+            }
             Field("Notas pessoais", form.notes, singleLine = false) { form = form.copy(notes = it) }
             Field("Descrição", form.description, singleLine = false) { form = form.copy(description = it) }
             Field("Endereço da capa (URL)", form.coverUrl, keyboardType = KeyboardType.Uri) { form = form.copy(coverUrl = it.trim()) }

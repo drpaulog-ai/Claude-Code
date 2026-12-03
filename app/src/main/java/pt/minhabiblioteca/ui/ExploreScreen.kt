@@ -22,7 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -54,6 +54,8 @@ fun ExploreScreen(vm: LibraryViewModel, onPick: (String, SearchMode) -> Unit) {
         Triple("Autores", SearchMode.AUTHOR) { b: Book -> b.authors },
         Triple("Temas", SearchMode.SUBJECT) { b: Book -> b.subjects },
         Triple("Colecções", SearchMode.SERIES) { b: Book -> b.series },
+        Triple("Locais", SearchMode.ALL) { b: Book -> b.location },
+        Triple("Emprestados", SearchMode.ALL) { b: Book -> b.loanedTo },
     )
     val (_, mode, selector) = tabs[tab]
 
@@ -88,9 +90,10 @@ fun ExploreScreen(vm: LibraryViewModel, onPick: (String, SearchMode) -> Unit) {
                     Stat("${all.size}", "livros")
                     Stat("${all.count { it.read }}", "lidos")
                     Stat("${all.flatMap { it.authors.splitList() }.map { norm(it) }.distinct().size}", "autores")
+                    Stat("${all.count { it.loanedTo.isNotBlank() }}", "emprestados")
                 }
             }
-            TabRow(selectedTabIndex = tab) {
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
                 tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t.first) }) }
             }
             OutlinedTextField(

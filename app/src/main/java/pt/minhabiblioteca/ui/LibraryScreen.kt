@@ -17,12 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pt.minhabiblioteca.LibraryViewModel
 import pt.minhabiblioteca.SortMode
+import pt.minhabiblioteca.ViewMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +67,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
     val query by vm.query.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
+    val loanedOnly by vm.loanedOnly.collectAsStateWithLifecycle()
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -96,6 +101,10 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
             TopAppBar(
                 title = { Text("A Minha Biblioteca") },
                 actions = {
+                    IconButton(onClick = { vm.toggleView() }) {
+                        if (vm.viewMode == ViewMode.SHELF) Icon(Icons.Filled.ViewList, "Ver em lista")
+                        else Icon(Icons.Filled.GridView, "Ver estante")
+                    }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -108,6 +117,14 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                                     } else null
                                 )
                             }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Estante agrupada por localização") },
+                                onClick = { vm.toggleGroupByLocation(); menu = false },
+                                leadingIcon = if (vm.groupByLocation) {
+                                    { Icon(Icons.Filled.Check, null) }
+                                } else null
+                            )
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Exportar cópia de segurança") },
@@ -160,7 +177,16 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                 } else null,
                 singleLine = true
             )
-            ModeChips(mode) { vm.mode.value = it }
+            ModeChips(
+                mode,
+                extra = {
+                    FilterChip(
+                        selected = loanedOnly,
+                        onClick = { vm.loanedOnly.value = !loanedOnly },
+                        label = { Text("Emprestados") }
+                    )
+                }
+            ) { vm.mode.value = it }
             vm.coverStatus?.let { status ->
                 LinearProgressIndicator(
                     Modifier
@@ -189,6 +215,8 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
+            } else if (vm.viewMode == ViewMode.SHELF) {
+                Bookshelf(books, vm.groupByLocation, onOpen = onOpen)
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(books, key = { it.id }) { b ->

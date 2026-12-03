@@ -1,5 +1,6 @@
 package pt.minhabiblioteca.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -34,6 +35,12 @@ data class Book(
     val searchAuthors: String = "",
     val searchSubjects: String = "",
     val searchSeries: String = "",
+    /** A quem está emprestado (vazio = está em casa). */
+    @ColumnInfo(defaultValue = "") val loanedTo: String = "",
+    /** Data do empréstimo (millis). */
+    val loanedAt: Long? = null,
+    /** Localização + quem tem o livro, normalizados, para pesquisa. */
+    @ColumnInfo(defaultValue = "") val searchExtra: String = "",
 )
 
 /** Minúsculas e sem acentos: "José Saramago" -> "jose saramago". */
@@ -49,6 +56,7 @@ fun Book.withSearchFields(): Book = copy(
     searchAuthors = norm(authors),
     searchSubjects = norm(subjects),
     searchSeries = norm(series),
+    searchExtra = norm("$location $loanedTo"),
 )
 
 fun Book.toJson(): JSONObject = JSONObject()
@@ -68,6 +76,8 @@ fun Book.toJson(): JSONObject = JSONObject()
     .put("notes", notes)
     .put("read", read)
     .put("addedAt", addedAt)
+    .put("loanedTo", loanedTo)
+    .put("loanedAt", loanedAt ?: JSONObject.NULL)
 
 fun bookFromJson(o: JSONObject): Book {
     fun s(k: String) = if (o.isNull(k)) "" else o.optString(k, "")
@@ -88,5 +98,7 @@ fun bookFromJson(o: JSONObject): Book {
         notes = s("notes"),
         read = o.optBoolean("read", false),
         addedAt = o.optLong("addedAt", System.currentTimeMillis()),
+        loanedTo = s("loanedTo"),
+        loanedAt = if (o.isNull("loanedAt")) null else o.optLong("loanedAt"),
     ).withSearchFields()
 }

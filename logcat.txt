@@ -1,0 +1,78 @@
+--------- beginning of main
+I/TestRunner( 2472): run started: 1 tests
+I/TestRunner( 2472): started: estanteEEmprestimo(pt.minhabiblioteca.AppTest)
+I/FONTES  ( 2472): MIGRACAO OK: 1 livros vindos da versão anterior: [O Anjo Branco (livro da versão 1.5) (loc='Corredor', ordem=1.0)]
+I/FONTES  ( 2472): PASSO estante visivel
+I/FONTES  ( 2472): PASSO a capturar 1-estante
+I/FONTES  ( 2472): CAPTURA 1-estante
+I/FONTES  ( 2472): PASSO antes do longClick
+I/FONTES  ( 2472): PASSO depois do longClick
+I/FONTES  ( 2472): PASSO a capturar 2-a-mudar
+I/FONTES  ( 2472): CAPTURA 2-a-mudar
+I/FONTES  ( 2472): PASSO a capturar 3-depois-de-mudar
+I/FONTES  ( 2472): CAPTURA 3-depois-de-mudar
+I/FONTES  ( 2472): ORDEM: [O Anjo Branco (livro da versão 1.5), Os Maias, O Palácio das Lágrimas, Memorial do Convento, Ensaio sobre a Cegueira, A Fórmula de Deus, Mensagem, O Codex 632, Livro do Desassossego, Para Sempre, A Cidade e as Serras, Sinais de Fogo, Aparição, O Ano da Morte de Ricardo Reis, Os Lusíadas]
+I/FONTES  ( 2472): MAIAS ANTES DO PALACIO: true
+I/FONTES  ( 2472): PASSO a capturar 4-livro
+I/FONTES  ( 2472): CAPTURA 4-livro
+E/TestRunner( 2472): failed: estanteEEmprestimo(pt.minhabiblioteca.AppTest)
+E/TestRunner( 2472): ----- begin exception -----
+E/TestRunner( 2472): java.lang.AssertionError: DIAGNOSTICO ¶ MIGRACAO OK: 1 livros vindos da versão anterior: [O Anjo Branco (livro da versão 1.5) (loc='Corredor', ordem=1.0)] ¶ PASSO estante visivel ¶ PASSO a capturar 1-estante ¶ CAPTURA 1-estante ¶ PASSO antes do longClick ¶ PASSO depois do longClick ¶ PASSO a capturar 2-a-mudar ¶ CAPTURA 2-a-mudar ¶ PASSO a capturar 3-depois-de-mudar ¶ CAPTURA 3-depois-de-mudar ¶ ORDEM: [O Anjo Branco (livro da versão 1.5), Os Maias, O Palácio das Lágrimas, Memorial do Convento, Ensaio sobre a Cegueira, A Fórmula de Deus, Mensagem, O Codex 632, Livro do Desassossego, Para Sempre, A Cidade e as Serras, Sinais de Fogo, Aparição, O Ano da Morte de Ricardo Reis, Os Lusíadas] ¶ MAIAS ANTES DO PALACIO: true ¶ PASSO a capturar 4-livro ¶ CAPTURA 4-livro ¶ 
+E/TestRunner( 2472): 	at pt.minhabiblioteca.AppTest.estanteEEmprestimo(AppTest.kt:88)
+E/TestRunner( 2472): 	at java.lang.reflect.Method.invoke(Native Method)
+E/TestRunner( 2472): 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+E/TestRunner( 2472): 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+E/TestRunner( 2472): 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+E/TestRunner( 2472): 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+E/TestRunner( 2472): 	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:272)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:271)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.withDisposableContent(ComposeUiTest.android.kt:505)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1$1.invoke(ComposeUiTest.android.kt:333)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.withComposeIdlingResource(ComposeUiTest.android.kt:385)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.access$withComposeIdlingResource(ComposeUiTest.android.kt:219)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1.invoke(ComposeUiTest.android.kt:332)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.withWindowRecomposer(ComposeUiTest.android.kt:359)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.access$withWindowRecomposer(ComposeUiTest.android.kt:219)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1.invoke(ComposeUiTest.android.kt:331)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.withTestCoroutines(ComposeUiTest.android.kt:372)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.access$withTestCoroutines(ComposeUiTest.android.kt:219)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1.invoke(ComposeUiTest.android.kt:330)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.EspressoLink.withStrategy(EspressoLink.android.kt:66)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1.invoke(ComposeUiTest.android.kt:329)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.IdlingResourceRegistry.withRegistry(IdlingResourceRegistry.jvm.kt:155)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1.invoke(ComposeUiTest.android.kt:328)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.ComposeRootRegistry.withRegistry(ComposeRootRegistry.android.kt:146)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.runTest(ComposeUiTest.android.kt:327)
+E/TestRunner( 2472): 	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1.evaluate(AndroidComposeTestRule.android.kt:271)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+E/TestRunner( 2472): 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+E/TestRunner( 2472): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+E/TestRunner( 2472): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+E/TestRunner( 2472): 	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+E/TestRunner( 2472): 	at org.junit.runners.Suite.runChild(Suite.java:128)
+E/TestRunner( 2472): 	at org.junit.runners.Suite.runChild(Suite.java:27)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+E/TestRunner( 2472): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+E/TestRunner( 2472): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+E/TestRunner( 2472): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+E/TestRunner( 2472): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+E/TestRunner( 2472): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+E/TestRunner( 2472): 	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:463)
+E/TestRunner( 2472): 	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2402)
+E/TestRunner( 2472): ----- end exception -----
+I/TestRunner( 2472): finished: estanteEEmprestimo(pt.minhabiblioteca.AppTest)
+I/TestRunner( 2472): run finished: 1 tests, 1 failed, 0 ignored

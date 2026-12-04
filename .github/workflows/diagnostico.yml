@@ -56,7 +56,7 @@ jobs:
             timeout 60 adb shell "run-as pt.minhabiblioteca sqlite3 databases/biblioteca.db" < old.sql > shots/sql.txt 2>&1 || echo "sqlite falhou" >> shots/sql.txt
             timeout 60 adb shell "run-as pt.minhabiblioteca sqlite3 databases/biblioteca.db 'select count(*), user_version from books, pragma_user_version'" >> shots/sql.txt 2>&1 || true
             adb logcat -c || true
-            nohup sh -c 'adb logcat -v brief FONTES:I AndroidRuntime:E DEBUG:* libc:* TestRunner:* ActivityManager:W *:F > shots/live.txt 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'adb logcat -v brief > shots/live.txt 2>&1' > /dev/null 2>&1 &
             timeout 900 gradle :app:connectedDebugAndroidTest --no-daemon > gradle.log 2>&1 || echo "TESTE TERMINADO"
             timeout 60 adb logcat -d -v brief AndroidRuntime:E TestRunner:* FONTES:I *:S > shots/logcat.txt 2>&1 || true
             for f in 1-estante 2-a-mudar 3-depois-de-mudar 4-livro; do timeout 60 adb pull /data/local/tmp/$f.png shots/ || true; done
@@ -71,8 +71,11 @@ jobs:
           m = re.search(r"DIAGNOSTICO(.*?)(</failure>|\tat )", txt, re.S)
           body = html.unescape(m.group(1)) if m else "SEM RELATORIO: " + (html.unescape(txt)[:3000] if txt else open("gradle.log", errors="replace").read()[-6000:])
           if os.path.exists("shots/live.txt"):
-              lv = open("shots/live.txt", errors="replace").read()
-              body = "LIVE: " + lv[-12000:] + " ¶ " + body
+              keep = ("FONTES", "AndroidRuntime", "FATAL", "Watchdog", "SYSTEM PROCESS", "beginning of crash",
+                      "DEBUG", "Vibrator", "vibrator", "TestRunner", "lowmemorykiller", "Kill", "Exception", "zygote")
+              lines = [l.strip() for l in open("shots/live.txt", errors="replace") if any(k in l for k in keep)]
+              lines = [l for l in lines if "Access denied" not in l]
+              body = "LIVE: " + " | ".join(lines)[-14000:] + " ¶ " + body
           if os.path.exists("shots/logcat.txt"):
               lc = open("shots/logcat.txt", errors="replace").read()
               body = "LOGCAT: " + lc[-9000:] + " ¶ " + body

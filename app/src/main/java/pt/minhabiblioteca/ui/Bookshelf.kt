@@ -55,7 +55,7 @@ private val spineColors = listOf(
     Color(0xFFB07A1E), Color(0xFF2B2B2B), Color(0xFF6B3F1F), Color(0xFF1E3A6E),
     Color(0xFF7A7A2E), Color(0xFFB8434F), Color(0xFF2F7A73), Color(0xFFE0B04A),
     Color(0xFFE6DCC3), Color(0xFF5E1F3A), Color(0xFF4F6D7A), Color(0xFFC4622D),
-    Color(0xFF3F5E3A), Color(0xFF8E5B9E), Color(0xFF9FB8C9), Color(0xFF44403C),
+    Color(0xFF2C6E91), Color(0xFF8E5B9E), Color(0xFF9FB8C9), Color(0xFF44403C),
 )
 private val gold = Color(0xFFD4AF37)
 private const val NO_LOCATION = "Sem localização"

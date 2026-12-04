@@ -32,6 +32,7 @@ class AppTest {
     }
 
     private fun shot(name: String) {
+        out("PASSO a capturar $name")
         rule.waitForIdle()
         Thread.sleep(1200)
         val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -66,10 +67,13 @@ class AppTest {
             out("MIGRACAO OK: ${before.size} livros vindos da versão anterior: ${before.map { it.title + " (loc='" + it.location + "', ordem=" + it.shelfOrder + ")" }}")
             if (before.none { it.title == "Os Maias" }) samples.forEachIndexed { i, b -> dao.insert(b.copy(shelfOrder = 100.0 + i).withSearchFields()) }
         }
+        out("PASSO estante visivel")
         shot("1-estante")
+        out("PASSO antes do longClick")
 
         // Mudar "Os Maias" para antes de "O Palácio das Lágrimas"
         rule.onNodeWithContentDescription("Lombada: Os Maias").performTouchInput { longClick() }
+        out("PASSO depois do longClick")
         shot("2-a-mudar")
         rule.onNodeWithContentDescription("Lombada: O Palácio das Lágrimas").performClick()
         shot("3-depois-de-mudar")

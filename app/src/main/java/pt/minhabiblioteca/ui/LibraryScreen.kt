@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pt.minhabiblioteca.LibraryViewModel
 import pt.minhabiblioteca.SortMode
+import pt.minhabiblioteca.SpineColorMode
+import pt.minhabiblioteca.data.Book
 import pt.minhabiblioteca.ViewMode
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,6 +76,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Book?>(null) }
 
     val coverResult = vm.coverResult
     LaunchedEffect(coverResult) {
@@ -111,13 +114,22 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                             SortMode.entries.forEach { s ->
                                 DropdownMenuItem(
                                     text = { Text("Ordenar: ${s.label}") },
-                                    onClick = { vm.sort.value = s; menu = false },
+                                    onClick = { vm.updateSort(s); menu = false },
                                     leadingIcon = if (s == sort) {
                                         { Icon(Icons.Filled.Check, null) }
                                     } else null
                                 )
                             }
                             HorizontalDivider()
+                            SpineColorMode.entries.forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text("Cor das lombadas: ${c.label}") },
+                                    onClick = { vm.updateSpineColorMode(c); menu = false },
+                                    leadingIcon = if (c == vm.spineColorMode) {
+                                        { Icon(Icons.Filled.Check, null) }
+                                    } else null
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Estante agrupada por localização") },
                                 onClick = { vm.toggleGroupByLocation(); menu = false },
@@ -216,7 +228,29 @@ fun LibraryScreen(vm: LibraryViewModel, onOpen: (Long) -> Unit, onAdd: () -> Uni
                     )
                 }
             } else if (vm.viewMode == ViewMode.SHELF) {
-                Bookshelf(books, vm.groupByLocation, onOpen = onOpen)
+                Bookshelf(
+                    books = books,
+                    groupByLocation = vm.groupByLocation,
+                    colorMode = vm.spineColorMode,
+                    moving = moving,
+                    onOpen = onOpen,
+                    onStartMove = { b ->
+                        if (sort != SortMode.MANUAL) {
+                            vm.updateSort(SortMode.MANUAL)
+                            scope.launch { snackbar.showSnackbar("A estante passou a usar a sua arrumação") }
+                        }
+                        moving = b
+                    },
+                    onMoveBefore = { target, location ->
+                        moving?.let { vm.moveBook(it, target, location) }
+                        moving = null
+                    },
+                    onMoveToEnd = { location ->
+                        moving?.let { vm.moveBook(it, null, location) }
+                        moving = null
+                    },
+                    onCancelMove = { moving = null },
+                )
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(books, key = { it.id }) { b ->

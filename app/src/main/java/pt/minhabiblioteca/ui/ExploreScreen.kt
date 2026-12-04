@@ -2,7 +2,12 @@
 
 package pt.minhabiblioteca.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -113,6 +118,16 @@ fun ExploreScreen(vm: LibraryViewModel, onPick: (String, SearchMode) -> Unit) {
                 items(shown, key = { it.name }) { g ->
                     ListItem(
                         modifier = Modifier.clickable { onPick(g.name, mode) },
+                        leadingContent = if (tab == 0) {
+                            {
+                                Box(
+                                    Modifier
+                                        .size(14.dp, 28.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(colorForKey(g.name))
+                                )
+                            }
+                        } else null,
                         headlineContent = { Text(g.name) },
                         trailingContent = { Text("${g.count}", style = MaterialTheme.typography.labelLarge) }
                     )

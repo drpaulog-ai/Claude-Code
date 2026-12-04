@@ -49,6 +49,12 @@ interface BookDao {
     )
     fun search(q: String, mode: Int): Flow<List<Book>>
 
+    @Query("SELECT COALESCE(MAX(shelfOrder), 0) FROM books")
+    suspend fun maxOrder(): Double
+
+    @Update
+    suspend fun updateAll(books: List<Book>)
+
     @Insert
     suspend fun insert(book: Book): Long
 

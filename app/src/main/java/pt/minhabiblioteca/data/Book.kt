@@ -41,6 +41,8 @@ data class Book(
     val loanedAt: Long? = null,
     /** Localização + quem tem o livro, normalizados, para pesquisa. */
     @ColumnInfo(defaultValue = "") val searchExtra: String = "",
+    /** Posição na estante (ordem manual). */
+    @ColumnInfo(defaultValue = "0") val shelfOrder: Double = 0.0,
 )
 
 /** Minúsculas e sem acentos: "José Saramago" -> "jose saramago". */
@@ -78,6 +80,7 @@ fun Book.toJson(): JSONObject = JSONObject()
     .put("addedAt", addedAt)
     .put("loanedTo", loanedTo)
     .put("loanedAt", loanedAt ?: JSONObject.NULL)
+    .put("shelfOrder", shelfOrder)
 
 fun bookFromJson(o: JSONObject): Book {
     fun s(k: String) = if (o.isNull(k)) "" else o.optString(k, "")
@@ -100,5 +103,6 @@ fun bookFromJson(o: JSONObject): Book {
         addedAt = o.optLong("addedAt", System.currentTimeMillis()),
         loanedTo = s("loanedTo"),
         loanedAt = if (o.isNull("loanedAt")) null else o.optLong("loanedAt"),
+        shelfOrder = o.optDouble("shelfOrder", 0.0).let { if (it.isNaN()) 0.0 else it },
     ).withSearchFields()
 }

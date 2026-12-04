@@ -1,5 +1,14 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package pt.minhabiblioteca.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import pt.minhabiblioteca.SpineColorMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,16 +51,30 @@ import pt.minhabiblioteca.data.norm
 
 // Cores de lombadas de livros (tons de encadernação)
 private val spineColors = listOf(
-    Color(0xFF7B2D26), Color(0xFF1F4E5F), Color(0xFF2E4A2E), Color(0xFF3B3355),
-    Color(0xFF8A5A19), Color(0xFF2B2B2B), Color(0xFF5C3A21), Color(0xFF1E3A6E),
-    Color(0xFF6B6B3A), Color(0xFFA23E48), Color(0xFF345E5A), Color(0xFFC08A3E),
-    Color(0xFFE6DCC3), Color(0xFF8C2F39), Color(0xFF4F6D7A),
+    Color(0xFF7B2D26), Color(0xFF1F4E5F), Color(0xFF2E5E2E), Color(0xFF4A3B6E),
+    Color(0xFFB07A1E), Color(0xFF2B2B2B), Color(0xFF6B3F1F), Color(0xFF1E3A6E),
+    Color(0xFF7A7A2E), Color(0xFFB8434F), Color(0xFF2F7A73), Color(0xFFE0B04A),
+    Color(0xFFE6DCC3), Color(0xFF5E1F3A), Color(0xFF4F6D7A), Color(0xFFC4622D),
+    Color(0xFF3F5E3A), Color(0xFF8E5B9E), Color(0xFF9FB8C9), Color(0xFF44403C),
 )
 private val gold = Color(0xFFD4AF37)
+private const val NO_LOCATION = "Sem localização"
 private val woodDark = Color(0xFF3B2618)
 private val woodBack = Color(0xFF5A3D2B)
 
-private fun spineColor(b: Book): Color = spineColors[Math.floorMod((b.title + b.authors).hashCode(), spineColors.size)]
+/** Cor estável para um texto (o mesmo autor tem sempre a mesma cor). */
+fun colorForKey(key: String): Color = spineColors[Math.floorMod(norm(key).hashCode(), spineColors.size)]
+
+fun firstAuthor(b: Book): String = b.authors.split(";").firstOrNull()?.trim().orEmpty()
+
+private fun spineColor(b: Book, mode: SpineColorMode): Color = when (mode) {
+    SpineColorMode.AUTHOR -> colorForKey(firstAuthor(b).ifBlank { b.title })
+    SpineColorMode.SERIES -> colorForKey(b.series.substringBefore(";").trim().ifBlank { "sem colecção" })
+    SpineColorMode.BOOK -> colorForKey(b.title + b.authors)
+}
+
+/** Apelido do primeiro autor, para o fundo da lombada. */
+private fun surname(b: Book): String = firstAuthor(b).split(" ").lastOrNull { it.isNotBlank() }.orEmpty()
 
 /** Largura proporcional ao número de páginas. */
 private fun spineWidth(b: Book): Dp = (b.pageCount?.let { 18 + it / 28 } ?: 26).coerceIn(18, 46).dp
@@ -92,7 +115,13 @@ private fun pack(books: List<Book>, available: Dp, gap: Dp): List<List<Book>> {
 fun Bookshelf(
     books: List<Book>,
     groupByLocation: Boolean,
+    colorMode: SpineColorMode,
+    moving: Book?,
     onOpen: (Long) -> Unit,
+    onStartMove: (Book) -> Unit,
+    onMoveBefore: (target: Book, location: String?) -> Unit,
+    onMoveToEnd: (location: String?) -> Unit,
+    onCancelMove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -108,7 +137,7 @@ fun Bookshelf(
                 books.groupBy { it.location.trim() }
                     .toList()
                     .sortedWith(compareBy({ it.first.isBlank() }, { norm(it.first) }))
-                    .map { (loc, list) -> loc.ifBlank { "Sem localização" } to list }
+                    .map { (loc, list) -> loc.ifBlank { NO_LOCATION } to list }
             }
         }
         val shelves = remember(sections, available) {
@@ -117,22 +146,87 @@ fun Bookshelf(
 
         LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
             item(key = "legenda") {
-                Text(
-                    "Toque numa lombada para abrir o livro  ·  fita vermelha = lido  ·  esbatido = emprestado",
-                    color = Color(0xFFE8D9C0),
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+                if (moving == null) {
+                    Text(
+                        "Toque numa lombada para abrir o livro  ·  carregue sem largar para o mudar de sítio  ·  " +
+                            "fita vermelha = lido  ·  esbatido = emprestado",
+                        color = Color(0xFFE8D9C0),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                } else {
+                    MoveBar(moving, onCancelMove)
+                }
             }
             shelves.forEach { (label, rows) ->
+                // Localização real da secção (null quando não se agrupa)
+                val sectionLocation = if (label == null) null else if (label == NO_LOCATION) "" else label
                 if (label != null) {
                     item(key = "h-$label") { ShelfLabel(label, rows.sumOf { it.size }) }
                 }
                 items(rows.size, key = { i -> "r-${label ?: "todos"}-$i" }) { i ->
-                    ShelfRow(rows[i], onOpen)
+                    ShelfRow(
+                        row = rows[i],
+                        colorMode = colorMode,
+                        moving = moving,
+                        onTap = { b ->
+                            when {
+                                moving == null -> onOpen(b.id)
+                                moving.id == b.id -> onCancelMove()
+                                else -> onMoveBefore(b, sectionLocation)
+                            }
+                        },
+                        onLongPress = onStartMove,
+                    )
+                }
+                if (moving != null) {
+                    item(key = "fim-${label ?: "todos"}") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (label == null) "⤓  Colocar no fim da estante" else "⤓  Colocar no fim de «$label»",
+                                color = Color(0xFF2B1A0E),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFFF1D27A))
+                                    .clickable { onMoveToEnd(sectionLocation) }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MoveBar(moving: Book, onCancel: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFFF1D27A))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "A mudar «${moving.title}»: toque no livro antes do qual o quer pôr.",
+            color = Color(0xFF2B1A0E),
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "Cancelar",
+            color = Color(0xFF7B2D26),
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clickable(onClick = onCancel)
+                .padding(8.dp)
+        )
     }
 }
 
@@ -160,7 +254,13 @@ private fun ShelfLabel(label: String, count: Int) {
 }
 
 @Composable
-private fun ShelfRow(row: List<Book>, onOpen: (Long) -> Unit) {
+private fun ShelfRow(
+    row: List<Book>,
+    colorMode: SpineColorMode,
+    moving: Book?,
+    onTap: (Book) -> Unit,
+    onLongPress: (Book) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         // Fundo do nicho da estante
         Row(
@@ -172,7 +272,15 @@ private fun ShelfRow(row: List<Book>, onOpen: (Long) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            row.forEach { b -> Spine(b) { onOpen(b.id) } }
+            row.forEach { b ->
+                Spine(
+                    b = b,
+                    colorMode = colorMode,
+                    selected = moving?.id == b.id,
+                    onClick = { onTap(b) },
+                    onLongClick = { onLongPress(b) },
+                )
+            }
         }
         // Prateleira de madeira
         Box(
@@ -192,23 +300,39 @@ private fun ShelfRow(row: List<Book>, onOpen: (Long) -> Unit) {
 }
 
 @Composable
-private fun Spine(b: Book, onClick: () -> Unit) {
-    val base = spineColor(b)
+private fun Spine(
+    b: Book,
+    colorMode: SpineColorMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val base = spineColor(b, colorMode)
     val dark = lerp(base, Color.Black, 0.38f)
     val light = lerp(base, Color.White, 0.14f)
     val textColor = if (base.luminance() > 0.45f) Color(0xFF1E1A16) else Color(0xFFF6ECD8)
     val width = spineWidth(b)
     val loaned = b.loanedTo.isNotBlank()
 
+    val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp, bottomStart = 1.dp, bottomEnd = 1.dp)
     Box(
         Modifier
+            .offset(y = if (selected) (-14).dp else 0.dp)
             .width(width)
             .height(spineHeight(b))
-            .alpha(if (loaned) 0.4f else 1f)
-            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp, bottomStart = 1.dp, bottomEnd = 1.dp))
+            .alpha(if (loaned && !selected) 0.4f else 1f)
+            .then(if (selected) Modifier.border(2.dp, Color(0xFFFFE082), shape) else Modifier)
+            .clip(shape)
             .background(Brush.horizontalGradient(listOf(dark, light, base, base, dark)))
             .semantics { contentDescription = "Lombada: ${b.title}" }
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            )
     ) {
         // Filetes dourados
         Box(
@@ -227,19 +351,47 @@ private fun Spine(b: Book, onClick: () -> Unit) {
                 .height(2.dp)
                 .background(gold.copy(alpha = 0.8f))
         )
-        Text(
-            b.title.ifBlank { "Sem título" },
-            color = textColor,
-            fontSize = if (width >= 30.dp) 12.sp else 10.sp,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .verticalText()
-                .padding(horizontal = 16.dp)
-        )
+        val author = surname(b)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 13.dp, bottom = if (author.isNotBlank()) 50.dp else 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                b.title.ifBlank { "Sem título" },
+                color = textColor,
+                fontSize = if (width >= 30.dp) 12.sp else 10.sp,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .verticalText()
+                    .padding(horizontal = 3.dp)
+            )
+        }
+        if (author.isNotBlank()) {
+            // Apelido do autor no fundo da lombada, como nos livros reais
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 13.dp)
+                    .height(36.dp)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    author.uppercase(),
+                    color = textColor.copy(alpha = 0.85f),
+                    fontSize = 8.sp,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.verticalText()
+                )
+            }
+        }
         // Marcador de "lido"
         if (b.read) {
             Box(

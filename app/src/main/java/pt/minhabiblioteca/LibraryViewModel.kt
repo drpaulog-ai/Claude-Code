@@ -40,7 +40,12 @@ enum class ViewMode { SHELF, LIST }
 private data class Filters(val q: String, val mode: SearchMode, val sort: SortMode, val loanedOnly: Boolean)
 
 enum class SortMode(val label: String) {
-    RECENT("Mais recentes"), TITLE("Título"), AUTHOR("Autor"), SERIES("Colecção")
+    MANUAL("Arrumação da estante"), RECENT("Mais recentes"), TITLE("Título"), AUTHOR("Autor"), SERIES("Colecção")
+}
+
+/** Como se escolhe a cor das lombadas. */
+enum class SpineColorMode(val label: String) {
+    AUTHOR("Por autor"), SERIES("Por colecção"), BOOK("Variada")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,6 +65,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleView() {
         viewMode = if (viewMode == ViewMode.SHELF) ViewMode.LIST else ViewMode.SHELF
         prefs.edit().putString("vista", if (viewMode == ViewMode.LIST) "lista" else "estante").apply()
+    }
+
+    var spineColorMode by mutableStateOf(
+        runCatching { SpineColorMode.valueOf(prefs.getString("cor_lombadas", "AUTHOR")!!) }.getOrDefault(SpineColorMode.AUTHOR)
+    )
+        private set
+
+    fun updateSpineColorMode(m: SpineColorMode) {
+        spineColorMode = m
+        prefs.edit().putString("cor_lombadas", m.name).apply()
     }
 
     fun toggleGroupByLocation() {
@@ -86,7 +101,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     val query = MutableStateFlow("")
     val mode = MutableStateFlow(SearchMode.ALL)
-    val sort = MutableStateFlow(SortMode.RECENT)
+    val sort = MutableStateFlow(
+        runCatching { SortMode.valueOf(prefs.getString("ordenar", "MANUAL")!!) }.getOrDefault(SortMode.MANUAL)
+    )
+
+    fun updateSort(s: SortMode) {
+        sort.value = s
+        prefs.edit().putString("ordenar", s.name).apply()
+    }
     val loanedOnly = MutableStateFlow(false)
 
     val books: StateFlow<List<Book>> = combine(query, mode, sort, loanedOnly) { q, m, s, l -> Filters(q, m, s, l) }
@@ -107,6 +129,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     var draft by mutableStateOf<Book?>(null)
 
     private fun sortList(list: List<Book>, s: SortMode): List<Book> = when (s) {
+        SortMode.MANUAL -> list.sortedWith(compareBy({ it.shelfOrder }, { it.id }))
         SortMode.RECENT -> list
         SortMode.TITLE -> list.sortedBy { it.searchTitle }
         SortMode.AUTHOR -> list.sortedWith(compareBy({ it.searchAuthors.ifBlank { "￿" } }, { it.searchTitle }))
@@ -142,7 +165,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         dao.byIsbn(isbn)?.let { return "Já existe: ${it.title}" }
         val info = BookApi.lookupIsbn(isbn)
             ?: return "Sem dados online para $isbn — use o separador Capa ou ISBN"
-        val b = info.toBook()
+        val b = info.toBook().copy(shelfOrder = dao.maxOrder() + 1)
         val id = dao.insert(b)
         if (b.coverUrl.isBlank()) runCatching { fetchCover(b.copy(id = id), replace = false) }
         return "✓ Adicionado: ${info.title}"
@@ -150,7 +173,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(book: Book) = viewModelScope.launch {
         var b = book.withSearchFields()
-        if (b.id == 0L) b = b.copy(id = dao.insert(b)) else dao.update(b)
+        if (b.id == 0L) {
+            b = b.copy(shelfOrder = dao.maxOrder() + 1)
+            b = b.copy(id = dao.insert(b))
+        } else dao.update(b)
         draft = null
         if (b.coverUrl.isBlank()) fetchCover(b, replace = false)
     }
@@ -196,6 +222,34 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun giveBack(b: Book) = save(b.copy(loanedTo = "", loanedAt = null))
 
+    /**
+     * Muda um livro de sítio na estante: fica imediatamente antes de [target]
+     * (ou no fim, se [target] for null). Com [newLocation], muda também a localização.
+     */
+    fun moveBook(moving: Book, target: Book?, newLocation: String?) = viewModelScope.launch {
+        var all = dao.getAll().sortedWith(compareBy({ it.shelfOrder }, { it.id }))
+        // Garante posições distintas e espaçadas antes de inserir pelo meio
+        val orders = all.map { it.shelfOrder }
+        if (orders.distinct().size != orders.size || orders.zipWithNext().any { (a, b) -> b - a < 1e-6 }) {
+            all = all.mapIndexed { i, b -> b.copy(shelfOrder = (i + 1).toDouble()) }
+            dao.updateAll(all)
+        }
+        val others = all.filter { it.id != moving.id }
+        val order = if (target == null) {
+            (others.lastOrNull()?.shelfOrder ?: 0.0) + 1
+        } else {
+            val idx = others.indexOfFirst { it.id == target.id }
+            if (idx < 0) return@launch
+            val t = others[idx].shelfOrder
+            val prev = others.getOrNull(idx - 1)?.shelfOrder ?: (t - 2)
+            (prev + t) / 2
+        }
+        var m = all.firstOrNull { it.id == moving.id } ?: return@launch
+        m = m.copy(shelfOrder = order)
+        if (newLocation != null) m = m.copy(location = newLocation)
+        dao.update(m.withSearchFields())
+    }
+
     fun delete(book: Book) = viewModelScope.launch { dao.delete(book) }
 
     // ------------------------------------------------ Cópia de segurança
@@ -219,7 +273,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 val b = bookFromJson(arr.getJSONObject(i))
                 val exists = if (b.isbn.isNotBlank()) dao.byIsbn(b.isbn) != null else dao.byTitle(b.title) != null
                 if (!exists && b.title.isNotBlank()) {
-                    dao.insert(b.copy(id = 0))
+                    dao.insert(b.copy(id = 0, shelfOrder = dao.maxOrder() + 1))
                     n++
                 }
             }

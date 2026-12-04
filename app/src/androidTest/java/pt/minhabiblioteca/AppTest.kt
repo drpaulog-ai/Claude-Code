@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -61,23 +63,23 @@ class AppTest {
         val dao = AppDatabase.get(ctx).bookDao()
         runBlocking {
             val before = dao.getAll()
-            out("MIGRACAO OK: ${before.size} livros vindos da versão anterior: ${before.map { it.title + " (loc='" + it.location + "', emprestado='" + it.loanedTo + "')" }}")
-            if (before.none { it.title == "Os Maias" }) samples.forEach { dao.insert(it.withSearchFields()) }
+            out("MIGRACAO OK: ${before.size} livros vindos da versão anterior: ${before.map { it.title + " (loc='" + it.location + "', ordem=" + it.shelfOrder + ")" }}")
+            if (before.none { it.title == "Os Maias" }) samples.forEachIndexed { i, b -> dao.insert(b.copy(shelfOrder = 100.0 + i).withSearchFields()) }
         }
         shot("1-estante")
 
+        // Mudar "Os Maias" para antes de "O Palácio das Lágrimas"
+        rule.onNodeWithContentDescription("Lombada: Os Maias").performTouchInput { longClick() }
+        shot("2-a-mudar")
         rule.onNodeWithContentDescription("Lombada: O Palácio das Lágrimas").performClick()
-        shot("2-livro")
+        shot("3-depois-de-mudar")
+        val ordem = runBlocking { dao.getAll().sortedWith(compareBy({ it.shelfOrder }, { it.id })).map { it.title } }
+        out("ORDEM: $ordem")
+        out("MAIAS ANTES DO PALACIO: ${ordem.indexOf("Os Maias") == ordem.indexOf("O Palácio das Lágrimas") - 1}")
 
-        rule.onNodeWithText("Emprestado").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("A quem?").performTextInput("Pedro")
-        shot("3-emprestar")
-        rule.onNodeWithText("Emprestar").performClick()
-        shot("4-livro-emprestado")
+        rule.onNodeWithContentDescription("Lombada: O Palácio das Lágrimas").performClick()
+        shot("4-livro")
 
-        val palacio = runBlocking { dao.getAll().first { it.title == "O Palácio das Lágrimas" } }
-        out("EMPRESTIMO guardado: loanedTo='${palacio.loanedTo}' loanedAt=${palacio.loanedAt} searchExtra='${palacio.searchExtra}'")
         throw AssertionError("DIAGNOSTICO ¶ $sb")
     }
 }

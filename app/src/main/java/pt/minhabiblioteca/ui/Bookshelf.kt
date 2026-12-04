@@ -59,6 +59,12 @@ private val spineColors = listOf(
 )
 private val gold = Color(0xFFD4AF37)
 private const val NO_LOCATION = "Sem localização"
+
+/** Vibração ao carregar sem largar (os testes no emulador desligam-na). */
+object ShelfHaptics {
+    @Volatile
+    var enabled = true
+}
 private val woodDark = Color(0xFF3B2618)
 private val woodBack = Color(0xFF5A3D2B)
 
@@ -329,7 +335,7 @@ private fun Spine(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (ShelfHaptics.enabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onLongClick()
                 },
             )

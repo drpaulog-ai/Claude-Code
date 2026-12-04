@@ -60,6 +60,7 @@ class AppTest {
 
     @Test
     fun estanteEEmprestimo() {
+        pt.minhabiblioteca.ui.ShelfHaptics.enabled = false
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val dao = AppDatabase.get(ctx).bookDao()
         runBlocking {

@@ -58,6 +58,7 @@ jobs:
             timeout 60 adb shell "run-as pt.minhabiblioteca sqlite3 databases/biblioteca.db 'select count(*), user_version from books, pragma_user_version'" >> shots/sql.txt 2>&1 || true
             adb logcat -c || true
             nohup sh -c 'adb logcat -v brief > shots/live.txt 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do for f in 1-estante 2-a-mudar 3-depois-de-mudar 4-livro 5-explorar 6-lista; do adb pull /data/local/tmp/$f.png shots/ >/dev/null 2>&1; done; sleep 3; done' > /dev/null 2>&1 &
             timeout 900 gradle :app:connectedDebugAndroidTest --no-daemon > gradle.log 2>&1 || echo "TESTE TERMINADO"
             timeout 60 adb logcat -d -v brief AndroidRuntime:E TestRunner:* FONTES:I *:S > shots/logcat.txt 2>&1 || true
             for f in 1-estante 2-a-mudar 3-depois-de-mudar 4-livro 5-explorar 6-lista; do timeout 60 adb pull /data/local/tmp/$f.png shots/ || true; done

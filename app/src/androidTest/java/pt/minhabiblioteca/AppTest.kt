@@ -94,8 +94,7 @@ class AppTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Ver em lista").performClick()
         shot("6-lista")
-        rule.onNodeWithContentDescription("Ver estante").performClick()
-        rule.waitForIdle()
+        Thread.sleep(8000) // dá tempo a copiar as capturas
 
         throw AssertionError("DIAGNOSTICO ¶ $sb")
     }

@@ -1,0 +1,33 @@
+name: Gerar AAB (Google Play)
+on:
+  push:
+    paths-ignore: ["app/src/androidTest/**", ".github/workflows/diagnostico.yml", "loja/**", "PRIVACIDADE.md"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Compilar bundle de release (sem assinatura)
+        run: |
+          set -o pipefail
+          gradle :app:bundleRelease --no-daemon 2>&1 | tee build.log || {
+            grep -E "^e: |error:|What went wrong" -A3 build.log | head -60 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+            exit 1
+          }
+      - name: Publicar o AAB num ramo próprio
+        run: |
+          mkdir out && cp app/build/outputs/bundle/release/app-release.aab out/
+          cd out
+          git init -q && git checkout -q -b aab-release
+          git add -A && git -c user.name="aab" -c user.email="aab@users.noreply.github.com" commit -qm "AAB ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" aab-release

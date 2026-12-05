@@ -3,6 +3,7 @@ package pt.minhabiblioteca.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -94,7 +95,13 @@ fun App(vm: LibraryViewModel = viewModel()) {
             }
         }
     ) { padding ->
-        NavHost(nav, startDestination = "library", modifier = Modifier.padding(padding)) {
+        NavHost(
+            nav,
+            startDestination = "library",
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+        ) {
             composable("library") {
                 LibraryScreen(vm, onOpen = { nav.navigate("detail/$it") }, onAdd = { nav.goTop("add") })
             }

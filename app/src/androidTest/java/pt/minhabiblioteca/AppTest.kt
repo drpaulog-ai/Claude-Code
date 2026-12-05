@@ -85,6 +85,18 @@ class AppTest {
         rule.onNodeWithContentDescription("Lombada: O Palácio das Lágrimas").performClick()
         shot("4-livro")
 
+        // Capturas para a ficha da loja
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Explorar").performClick()
+        shot("5-explorar")
+        rule.onNodeWithText("Biblioteca").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Ver em lista").performClick()
+        shot("6-lista")
+        rule.onNodeWithContentDescription("Ver estante").performClick()
+        rule.waitForIdle()
+
         throw AssertionError("DIAGNOSTICO ¶ $sb")
     }
 }

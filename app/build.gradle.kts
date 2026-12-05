@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "pt.minhabiblioteca"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "pt.minhabiblioteca"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 7
-        versionName = "1.6"
+        targetSdk = 36
+        versionCode = 8
+        versionName = "1.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "Biblioteca Pessoal"
     }
@@ -50,6 +50,14 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+}
+
+// Na Google Play a app chama-se pt.bibliotecapessoal (definitivo).
+// As versões instaladas à mão (debug/nova) mantêm os identificadores antigos.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("pt.bibliotecapessoal")
     }
 }
 

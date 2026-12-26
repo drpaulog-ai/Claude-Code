@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Cantiga</title>
+<style>
+:root{--bg:#f4f1e8;--card:#fffdf7;--ink:#14213d;--soft:#5b6478;--line:#d8d3c4;--main:#17346b;--on:#fffdf7;--sun:#f2b63d;--bad:#a33124}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1526;--card:#18223a;--ink:#f0ede3;--soft:#a7b0c4;--line:#2f3b58;--main:#f2b63d;--on:#14213d;--sun:#f2b63d;--bad:#ff9c8d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Roboto,sans-serif;display:flex;flex-direction:column}
+main{flex:1;overflow-y:auto;padding:20px 18px 28px}
+h1{font:700 30px/1.1 Georgia,"Noto Serif",serif;margin:0 0 18px}
+h2{font-size:16px;margin:26px 0 8px}
+p{margin:0 0 10px}.soft{color:var(--soft);font-size:14px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input,textarea,select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+textarea{min-height:104px;resize:vertical}textarea.tall{min-height:220px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;padding:10px 6px;border-radius:7px;font-weight:600;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--main);color:var(--on)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 12px;min-height:42px}
+.chips button[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.go{width:100%;padding:16px;border-radius:12px;background:var(--main);color:var(--on);font-weight:700;font-size:18px;margin-top:24px}
+.alt{width:100%;padding:13px;border-radius:12px;border:1px solid var(--main);color:var(--ink);font-weight:600;margin-top:10px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.err{color:var(--bad);font-weight:600;margin-top:14px}
+.song{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.song .open{display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-align:left;padding:0}
+.song svg.tile{width:58px;height:58px;border-radius:8px;flex:none}
+.t{min-width:0;flex:1}.t b,.t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ico{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;flex:none}
+.ico svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav{display:flex;border-top:1px solid var(--line);background:var(--card)}
+nav button{flex:1;padding:9px 4px;display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--soft)}
+nav button[aria-current=page]{color:var(--main);font-weight:700}
+#bar{background:var(--card);border-top:1px solid var(--line);padding:8px 12px}
+#bar .top{display:flex;align-items:center;gap:10px}
+#bar svg.tile{width:42px;height:42px;border-radius:6px}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--main);height:28px}
+#work{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;z-index:5}
+.disc{width:190px;height:190px;border-radius:50%;overflow:hidden;animation:spin 6s linear infinite;margin-bottom:28px;box-shadow:0 0 0 10px var(--ink)}
+.disc svg{width:100%;height:100%}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.disc{animation:none}}
+#step{font:700 22px/1.25 Georgia,"Noto Serif",serif;min-height:56px}
+progress{width:220px;height:8px;accent-color:var(--main)}
+.big svg.tile{width:100%;max-width:300px;aspect-ratio:1;height:auto;border-radius:14px;display:block;margin:0 auto 16px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.acts button{padding:13px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.acts .p{background:var(--main);color:var(--on);border-color:var(--main)}
+pre{white-space:pre-wrap;font:inherit;margin:0}
+#toast{position:fixed;left:18px;right:18px;top:14px;background:var(--ink);color:var(--bg);padding:13px 16px;border-radius:10px;z-index:9}
+.link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:6px 0;text-align:left}
+</style>
+</head>
+<body>
+<main id="main">
+ <section id="p-criar">
+  <h1>Cantiga</h1>
+  <div class="note" id="setup" hidden>
+   <p><b>Falta um passo.</b> A música é criada num servidor gratuito que pede uma chave tua, também gratuita.</p>
+   <button class="link" id="goset">Configurar agora</button>
+  </div>
+  <div class="seg" id="mode"><button data-v="frase">Tenho uma frase</button><button data-v="letra">Tenho a letra</button></div>
+  <textarea id="text" aria-label="Frase ou letra"></textarea>
+  <h2>Estilo <span class="soft">até 3</span></h2>
+  <div class="chips" id="styles"></div>
+  <button class="link" id="more">Ver todos os estilos</button>
+  <label for="artist">Ao estilo de <span class="soft">(opcional)</span></label>
+  <input id="artist" placeholder="Nome de um intérprete ou banda" autocomplete="off">
+  <p class="soft" style="margin-top:6px">Segue o género, os instrumentos e o ambiente. Não copia a voz da pessoa.</p>
+  <label for="extra">Mais sobre o som <span class="soft">(opcional)</span></label>
+  <input id="extra" placeholder="Guitarra portuguesa, lento, melancólico" autocomplete="off">
+  <div class="row">
+   <div><label for="voice">Voz</label><select id="voice"></select></div>
+   <div><label for="lang">Língua</label><select id="lang"></select></div>
+  </div>
+  <label for="secs">Duração</label>
+  <select id="secs"><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="180">3 minutos</option><option value="240">4 minutos</option></select>
+  <p class="err" id="err" role="alert" hidden></p>
+  <button class="go" id="go">Criar música</button>
+  <button class="alt" id="gem">Criar no Gemini</button>
+  <p class="soft" style="margin-top:6px">Copia o pedido completo e abre o Gemini. Basta colar.</p>
+ </section>
+
+ <section id="p-musicas" hidden><h1>As minhas músicas</h1><div id="list"></div></section>
+ <section id="p-musica" hidden></section>
+
+ <section id="p-def" hidden>
+  <h1>Definições</h1>
+  <h2>Chave do Hugging Face</h2>
+  <p class="soft">Obrigatória para criar música na app. Cada conta gratuita tem alguns minutos de servidor por dia.</p>
+  <p>1. Cria uma conta gratuita. 2. Cria uma chave do tipo <b>Read</b>. 3. Cola-a aqui.</p>
+  <button class="link" data-url="https://huggingface.co/settings/tokens">Abrir a página das chaves</button>
+  <input id="hf" type="password" placeholder="hf_…" autocomplete="off" aria-label="Chave do Hugging Face">
+  <h2>Chave do Gemini <span class="soft">(opcional)</span></h2>
+  <p class="soft">Melhora as letras em português e percebe melhor o estilo dos intérpretes. É gratuita, e pode ser a mesma que usas na Letrista.</p>
+  <button class="link" data-url="https://aistudio.google.com/apikey">Abrir a página das chaves</button>
+  <input id="gk" type="password" placeholder="Chave do Gemini" autocomplete="off" aria-label="Chave do Gemini">
+  <button class="go" id="savekeys">Guardar chaves</button>
+  <p class="soft" style="margin-top:10px">As chaves ficam só neste telemóvel e cada uma só é enviada ao respetivo serviço.</p>
+ </section>
+</main>
+<div id="bar" hidden>
+ <div class="top"><span id="bt"></span><div class="t"><b id="bn"></b></div><button class="ico" id="pp" aria-label="Pausa"></button></div>
+ <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Posição na música">
+</div>
+<nav>
+ <button data-p="criar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Criar</button>
+ <button data-p="musicas"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg>Músicas</button>
+ <button data-p="def"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Definições</button>
+</nav>
+<div id="work" hidden>
+ <div class="disc" id="disc"></div><div id="step" aria-live="polite"></div>
+ <progress id="prog" max="1"></progress>
+ <p class="soft" style="margin:16px 0">Deixa a app aberta. Pode demorar uns minutos se houver fila.</p>
+ <button class="alt" id="stop" style="width:auto;padding:12px 26px">Cancelar</button>
+</div>
+<div id="toast" role="status" hidden></div>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

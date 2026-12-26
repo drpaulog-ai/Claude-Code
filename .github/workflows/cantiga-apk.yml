@@ -1,0 +1,28 @@
+name: Cantiga APK
+on:
+  push:
+    paths: ["cantiga/**", ".github/workflows/cantiga-apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cantiga
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Compilar
+        run: gradle assembleRelease --no-daemon --stacktrace && cp app/build/outputs/apk/release/app-release.apk Cantiga.apk
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "cantiga-${{ github.run_number }}" Cantiga.apk --target "$GITHUB_SHA" \
+            --title "Cantiga 1.0.${{ github.run_number }}" \
+            --notes "Abre esta página no telemóvel e toca em Cantiga.apk para instalar. Android 10 ou superior."

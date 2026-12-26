@@ -1,0 +1,7 @@
+<resources>
+    <color name="icon_bg">#17346B</color>
+    <style name="Theme.Cantiga" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

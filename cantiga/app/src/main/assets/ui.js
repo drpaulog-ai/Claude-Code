@@ -187,6 +187,6 @@ $('gem').onclick = () => { $('err').hidden = true; let r; try { r = readForm(); 
 $('savekeys').onclick = () => {
   const hf = $('hf').value.trim();
   if (hf && !hf.startsWith('hf_')) return toast('A chave do Hugging Face começa por “hf_”.');
-  Native.set('hf', hf); Native.set('gemini', $('gk').value.trim()); schema = null; show('criar'); toast('Chaves guardadas.');
+  Native.set('hf', hf); Native.set('gemini', $('gk').value.trim()); schemas.clear(); show('criar'); toast('Chaves guardadas.');
 };
 renderForm(); show('criar');

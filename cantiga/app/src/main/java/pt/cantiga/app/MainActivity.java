@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -51,7 +52,10 @@ public class MainActivity extends Activity {
 
     /** Únicos servidores com que a app fala. */
     private static final Set<String> HOSTS = Set.of(
+            "blursed-ace-step-v1-5.hf.space",
+            "victor-ace-step-jam.hf.space",
             "ace-music-ace-step-v1-5.hf.space",
+            "ace-music-ace-step.hf.space",
             "generativelanguage.googleapis.com",
             "musicbrainz.org");
 
@@ -158,6 +162,25 @@ public class MainActivity extends Activity {
         return new File(dir, name);
     }
 
+    /** Alguns servidores mandam o áudio em base64 na resposta: guarda-o e deixa só o nome do ficheiro. */
+    private String saveInlineAudio(String line) throws IOException {
+        int start = line.indexOf("data:audio/");
+        if (start < 0) return line;
+        int from = line.indexOf(',', start) + 1;
+        int end = from;
+        while (end < line.length() && line.charAt(end) != '"' && line.charAt(end) != '\\') end++;
+        String name = "w" + System.currentTimeMillis() + ".wav";
+        try (OutputStream o = new FileOutputStream(song(name))) {
+            // Por partes (múltiplos de 4) para não duplicar a música toda em memória.
+            for (int i = from; i < end; i += 65536) {
+                o.write(Base64.decode(line.substring(i, Math.min(end, i + 65536)), Base64.DEFAULT));
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Áudio inválido");
+        }
+        return line.substring(0, start) + "saved:" + name + line.substring(end);
+    }
+
     private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] b = new byte[65536];
         int n;
@@ -237,7 +260,7 @@ public class MainActivity extends Activity {
                             String line;
                             while (!cancelled.contains(id) && (line = rd.readLine()) != null) {
                                 if (stream && status < 400) {
-                                    if (!line.isEmpty()) emit(id, "line", line);
+                                    if (!line.isEmpty()) emit(id, "line", saveInlineAudio(line));
                                 } else {
                                     all.append(line).append('\n');
                                 }

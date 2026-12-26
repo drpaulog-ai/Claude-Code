@@ -1,7 +1,15 @@
 /* Motor da Cantiga: fala com o ACE-Step (Hugging Face), com o Gemini e com o MusicBrainz. */
 'use strict';
 
-const SPACE = 'https://ace-music-ace-step-v1-5.hf.space';
+// Servidores gratuitos com o motor ACE-Step, por ordem de preferência.
+// full: API completa; jam: frase ou letra, devolve WAV; v1: versão anterior do motor, precisa de letra.
+const SERVERS = [
+  { kind: 'full', url: 'https://blursed-ace-step-v1-5.hf.space' },
+  { kind: 'jam', url: 'https://victor-ace-step-jam.hf.space', max: 120 },
+  { kind: 'v1', url: 'https://ace-music-ace-step.hf.space', max: 240 },
+  { kind: 'full', url: 'https://ace-music-ace-step-v1-5.hf.space' },
+];
+const STALL_MS = 240000;
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
 
@@ -39,31 +47,43 @@ function cancelJob() {
   }
 }
 
-async function request(method, url, { headers = {}, body, onLine } = {}) {
+async function request(method, url, { headers = {}, body, onLine, stall } = {}) {
   if (job.cancelled) throw new AppError('cancelado');
   const h = { ...headers };
   if (body !== undefined) h['Content-Type'] = 'application/json';
   const c = nativeCall(id => Native.http(id, method, url, JSON.stringify(h),
     body === undefined ? '' : JSON.stringify(body), !!onLine), onLine);
   job.id = c.id;
-  try { return await c.promise; } finally { job.id = null; }
+  // Se o servidor deixar de dar sinal, desiste deste pedido.
+  let watch = null;
+  if (stall) {
+    stall.last = Date.now();
+    watch = setInterval(() => {
+      const p = pending.get(c.id);
+      if (!p || Date.now() - stall.last < STALL_MS) return;
+      pending.delete(c.id); Native.cancel(c.id); p.reject(new AppError('O servidor demorou demasiado tempo.'));
+    }, 5000);
+  }
+  try { return await c.promise; } finally { job.id = null; clearInterval(watch); }
 }
 
 /* ---------- ACE-Step via Gradio ---------- */
-const hfHeaders = token => ({ Authorization: 'Bearer ' + token });
-let schema = null;
+// O Hugging Face lê este cabeçalho e retira-o: o dono do servidor não vê a chave.
+const hfHeaders = token => ({ 'X-HF-Authorization': 'Bearer ' + token });
+const schemas = new Map();
 
-async function loadSchema(token) {
-  if (schema) return schema;
+async function loadSchema(base, token) {
+  if (schemas.has(base)) return schemas.get(base);
   const get = async path => {
-    const r = await request('GET', SPACE + path, { headers: hfHeaders(token) });
-    if (r.status === 401 || r.status === 403) throw new AppError('A chave do Hugging Face não foi aceite. Confirma-a nas Definições.');
+    const r = await request('GET', base + path, { headers: hfHeaders(token) });
+    if (r.status === 401 || r.status === 403) throw Object.assign(new AppError('A chave do Hugging Face não foi aceite. Confirma-a nas Definições.'), { auth: r.status === 401 });
     if (r.status !== 200) throw new AppError('O servidor de música está em baixo ou a arrancar. Tenta daqui a uns minutos.');
     try { return JSON.parse(r.body); } catch (e) { throw new AppError('O servidor de música respondeu de forma inesperada. Tenta mais tarde.'); }
   };
   const info = await get('/gradio_api/info');
   const config = await get('/config');
-  schema = { info, config };
+  const schema = { info, config };
+  schemas.set(base, schema);
   return schema;
 }
 
@@ -83,12 +103,12 @@ function endpoint(s, name) {
 function buildData(ep, values) {
   const params = ep.api.parameters;
   const args = params.map(p => {
-    if (Object.prototype.hasOwnProperty.call(values, p.label)) return values[p.label];
+    for (const k of [p.label, p.parameter_name]) if (k && Object.prototype.hasOwnProperty.call(values, k)) return values[k];
     if (p.parameter_has_default) return p.parameter_default;
     return p.component === 'Textbox' ? '' : null;
   });
-  const missing = Object.keys(values).filter(k => !params.some(p => p.label === k));
-  if (missing.includes('Prompt') || missing.includes('Lyrics')) throw new AppError('O servidor de música mudou e a app precisa de ser atualizada.');
+  const missing = Object.keys(values).filter(k => !params.some(p => p.label === k || p.parameter_name === k));
+  if (missing.some(k => /^(prompt|lyrics|description)$/i.test(k))) throw new AppError('O servidor de música mudou e a app precisa de ser atualizada.');
   // Os componentes "state" não vêm em /info mas contam na lista de entradas.
   const ids = ep.dep.inputs || [];
   if (ids.filter(id => !ep.isState(id)).length !== args.length) return args;
@@ -107,48 +127,57 @@ function readOutput(ep, data) {
 }
 
 /** Procura ficheiros de áudio em qualquer parte da resposta. */
-function findAudio(node, found = []) {
+function findAudio(base, node, found = []) {
+  if (typeof node === 'string') {
+    // Áudio que veio dentro da resposta e que o Android já guardou.
+    const m = node.match(/saved:([\w-]+\.wav)/);
+    if (m && !found.includes(m[0])) found.push(m[0]);
+    return found;
+  }
   if (!node || typeof node !== 'object') return found;
   if (typeof node.path === 'string' && /\.(mp3|flac|wav)$/i.test(node.path)) {
-    const url = SPACE + '/gradio_api/file=' + encodeURI(node.path).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    const url = base + '/gradio_api/file=' + encodeURI(node.path).replace(/#/g, '%23').replace(/\?/g, '%3F');
     if (!found.includes(url)) found.push(url);
     return found;
   }
-  for (const v of Object.values(node)) findAudio(v, found);
+  for (const v of Object.values(node)) findAudio(base, v, found);
   return found;
 }
 
 function explain(raw) {
   const t = String(raw || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/not fully initialized|not initialized/i.test(t)) return 'O servidor está ligado mas sem o motor de música carregado.';
   if (/quota|exceeded|unlogged|daily/i.test(t)) {
     const wait = t.match(/try again in (\d+:\d+:\d+)/i);
-    return 'Gastaste o tempo gratuito de hoje no Hugging Face.' + (wait ? ' Volta a ter tempo daqui a ' + wait[1] + ' (h:m:s).' : ' Renova-se 24 horas depois da primeira música.');
+    return 'Gastaste o limite gratuito de hoje no Hugging Face.' + (wait ? ' Podes voltar a criar daqui a ' + wait[1] + ' (h:m:s).' : ' Renova-se 24 horas depois da primeira música.');
   }
   if (/no gpu|gpu task aborted|timeout|busy/i.test(t)) return 'Os servidores gratuitos estão cheios. Tenta daqui a uns minutos.';
   return 'O servidor não conseguiu criar a música.' + (t ? ' Detalhe: ' + t.slice(0, 160) : ' Tenta de novo.');
 }
 
-async function callSpace(token, name, values, onStatus) {
-  const ep = endpoint(await loadSchema(token), name);
+async function callSpace(base, token, name, values, onStatus) {
+  const ep = endpoint(await loadSchema(base, token), name);
+  const stall = { last: Date.now() };
   const session = (crypto.randomUUID ? crypto.randomUUID() : 's' + Date.now() + Math.random().toString(36).slice(2));
   const headers = hfHeaders(token);
-  const join = await request('POST', SPACE + '/gradio_api/queue/join', {
+  const join = await request('POST', base + '/gradio_api/queue/join', {
     headers, body: { data: buildData(ep, values), fn_index: ep.fn, session_hash: session, event_data: null, trigger_id: null },
   });
-  if (join.status !== 200) { schema = null; throw new AppError(explain(join.body)); }
+  if (join.status !== 200) { schemas.delete(base); throw new AppError(explain(join.body)); }
   let final = null, error = null;
   const audio = [];
-  await request('GET', SPACE + '/gradio_api/queue/data?session_hash=' + session, {
-    headers: { ...headers, Accept: 'text/event-stream' },
+  await request('GET', base + '/gradio_api/queue/data?session_hash=' + session, {
+    headers: { ...headers, Accept: 'text/event-stream' }, stall,
     onLine: line => {
       if (!line.startsWith('data:')) return;
       let m; try { m = JSON.parse(line.slice(5)); } catch (e) { return; }
+      if (m.msg !== 'heartbeat') stall.last = Date.now();
       if (m.msg === 'estimation' && m.rank > 0) onStatus('Na fila: ' + m.rank + ' à tua frente');
       else if (m.msg === 'process_starts') onStatus(null);
       else if (m.msg === 'progress') {
         const p = (m.progress_data || [])[0];
         if (p && typeof p.progress === 'number') onStatus(null, p.progress);
-      } else if (m.msg === 'process_generating') findAudio(m.output && m.output.data, audio);
+      } else if (m.msg === 'process_generating') findAudio(base, m.output && m.output.data, audio);
       else if (m.msg === 'process_completed') {
         if (m.success === false) error = (m.output && m.output.error) || 'erro';
         else final = (m.output && m.output.data) || [];
@@ -157,7 +186,7 @@ async function callSpace(token, name, values, onStatus) {
   });
   if (error !== null) throw new AppError(explain(error === 'erro' ? '' : error));
   if (!final) throw new AppError('A ligação ao servidor caiu a meio. Tenta de novo.');
-  return { out: readOutput(ep, final), audio: findAudio(final, audio) };
+  return { out: readOutput(ep, final), raw: final, audio: findAudio(base, final, audio) };
 }
 
 /* ---------- Estilo de um intérprete ---------- */
@@ -226,6 +255,55 @@ function normalizeLyrics(text) {
   return t;
 }
 
+/** Faz a música num servidor. Devolve { audio, lyrics, title }. A letra feita fica em song para o servidor seguinte. */
+async function makeOn(server, req, token, song, onStep) {
+  const base = server.url, seconds = Math.min(req.seconds, server.max || req.seconds);
+  const write = (msg, p) => onStep(msg || 'A escrever a letra', p), play = (msg, p) => onStep(msg || 'A compor e a gravar', p);
+  let title = '', g;
+  if (server.kind === 'jam' && !song.lyrics) {
+    onStep('A escrever e a compor');
+    g = await callSpace(base, token, 'create', {
+      description: req.text + '. Style: ' + song.caption + '. Lyrics in ' + req.lang.en + '.', audio_duration: seconds, community: false,
+    }, (msg, p) => onStep(msg || 'A escrever e a compor', p));
+    try { const o = JSON.parse(g.raw[0]); song.lyrics = String(o.lyrics || ''); title = String(o.title || ''); } catch (e) { /* fica sem letra visível */ }
+  } else {
+    if (!song.lyrics) {
+      if (server.kind !== 'full') throw new AppError('Este servidor precisa de uma letra.');
+      onStep('A escrever a letra');
+      const s = await callSpace(base, token, 'handle_create_sample_wrapper', {
+        'Song Description': req.text + '. Style: ' + song.caption, 'Instrumental': false, 'Vocal Language (optional)': req.lang.code,
+      }, write);
+      const made = String(s.out.Lyrics || '').trim();
+      if (!made) throw new AppError(explain(s.out['Generation Status']));
+      song.lyrics = made;
+    }
+    onStep('A compor e a gravar');
+    if (server.kind === 'full') g = await callSpace(base, token, 'generation_wrapper', {
+      'Prompt': song.caption, 'Lyrics': song.lyrics, 'Vocal Language': req.instrumental ? 'unknown' : req.lang.code,
+      'Audio Duration (seconds)': seconds, 'batch size': 1, 'Audio Format': 'mp3',
+    }, play);
+    else if (server.kind === 'jam') g = await callSpace(base, token, 'generate', { prompt: song.caption, lyrics: song.lyrics, audio_duration: seconds }, play);
+    else g = await callSpace(base, token, '__call__', { prompt: song.caption, lyrics: song.lyrics.toLowerCase().replace(/\[pre-chorus\]/g, '[bridge]').replace('[instrumental]', '[inst]'), audio_duration: seconds, infer_step: 27 }, play);
+  }
+  if (!g.audio.length) throw new AppError(explain(g.out['Generation Status']));
+  return { audio: g.audio, lyrics: song.lyrics, title };
+}
+
+async function tryServers(req, token, song, onStep) {
+  const errors = [];
+  for (let i = 0; i < SERVERS.length; i++) {
+    if (i) onStep('A experimentar outro servidor');
+    try { return await makeOn(SERVERS[i], req, token, song, onStep); } catch (e) {
+      if (job.cancelled || e.auth) throw e;
+      if (!(e instanceof AppError)) console.error(e);
+      errors.push(e instanceof AppError ? e.message : 'Resposta inesperada.');
+    }
+  }
+  const quota = errors.find(m => m.startsWith('Gastaste'));
+  if (quota) throw new AppError(quota);
+  throw new AppError('Nenhum dos servidores gratuitos conseguiu criar a música agora. Tenta mais tarde ou usa “Criar no Gemini”.\n' + errors.map((m, i) => (i + 1) + '. ' + m).join('\n'));
+}
+
 /**
  * req: { mode:'frase'|'letra', text, styles:[{pt,en}], extra, artist, voice:{en}, instrumental, lang:{code,name,en}, seconds }
  * keys: { hf, gemini }
@@ -270,30 +348,21 @@ async function createSong(req, keys, onStep) {
     caption = parts.join(', ');
   }
 
-  if (req.mode === 'frase' && !req.instrumental && !lyrics) {
-    onStep('A escrever a letra');
-    const s = await callSpace(keys.hf, 'handle_create_sample_wrapper', {
-      'Song Description': req.text + '. Style: ' + caption, 'Instrumental': false,
-      'Vocal Language (optional)': req.lang.code,
-    }, (msg, p) => onStep(msg || 'A escrever a letra', p));
-    lyrics = String(s.out.Lyrics || '').trim();
-    if (!lyrics) throw new AppError('O servidor não conseguiu escrever a letra. Tenta outra frase, ou escreve a letra tu.');
-  }
   if (req.instrumental) lyrics = '[Instrumental]';
 
-  onStep('A compor e a gravar');
-  const g = await callSpace(keys.hf, 'generation_wrapper', {
-    'Prompt': caption, 'Lyrics': lyrics, 'Vocal Language': req.instrumental ? 'unknown' : req.lang.code,
-    'Audio Duration (seconds)': req.seconds, 'batch size': 1, 'Audio Format': 'mp3',
-  }, (msg, p) => onStep(msg || 'A compor e a gravar', p));
-  if (!g.audio.length) throw new AppError(explain(g.out['Generation Status']));
+  const made = await tryServers(req, keys.hf, { caption, lyrics, title }, onStep);
+  lyrics = made.lyrics; title = title || made.title;
 
   onStep('A guardar no telemóvel');
-  const url = g.audio.find(u => /\.mp3$/i.test(u)) || g.audio[0];
   const id = 'c' + Date.now().toString(36);
-  const file = id + url.match(/\.(mp3|flac|wav)$/i)[0].toLowerCase();
-  if (job.cancelled) throw new AppError('cancelado');
-  await nativeCall(i => Native.fetchSong(i, url, JSON.stringify(hfHeaders(keys.hf)), file)).promise;
+  const pick = made.audio.find(u => /\.mp3$/i.test(u)) || made.audio[0];
+  let file;
+  if (pick.startsWith('saved:')) file = pick.slice(6);
+  else {
+    file = id + pick.match(/\.(mp3|flac|wav)$/i)[0].toLowerCase();
+    if (job.cancelled) throw new AppError('cancelado');
+    await nativeCall(i => Native.fetchSong(i, pick, JSON.stringify(hfHeaders(keys.hf)), file)).promise;
+  }
 
   if (!title) {
     const first = (req.mode === 'letra' ? req.text : req.text).split('\n').map(l => l.trim()).find(l => l && !/^[\[(]/.test(l)) || 'Sem título';

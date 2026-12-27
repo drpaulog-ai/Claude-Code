@@ -25,7 +25,7 @@ window.onNative = (id, type, data) => {
   if (!p) return;
   if (type === 'line') return p.onLine && p.onLine(data);
   pending.delete(id);
-  if (type === 'error') p.reject(new AppError('Falha na ligação à internet. Tenta de novo.'));
+  if (type === 'error') p.reject(Object.assign(new AppError('A ligação caiu (' + String(data).slice(0, 90) + ').'), { net: true }));
   else p.resolve(data);
 };
 
@@ -211,17 +211,33 @@ lyrics: singable, with section tags on their own line, only from [Intro], [Verse
 Lyrics you write must be fully original: never quote or paraphrase existing songs. "Português (Portugal)" means European Portuguese spelling and vocabulary, never Brazilian.
 title: short, in the language of the lyrics.`;
 
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+/** Repete quando a rede falha. */
+async function retryNet(times, fn) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (job.cancelled || !e.net || i >= times) throw e;
+      await pause(i * 2000);
+    }
+  }
+}
+
 async function askGemini(key, prompt) {
   let last = 0;
   for (const model of GEMINI_MODELS) {
-    const r = await request('POST', GEMINI + model + ':generateContent', {
+    let r;
+    try { r = await retryNet(2, () => request('POST', GEMINI + model + ':generateContent', {
       headers: { 'x-goog-api-key': key },
       body: {
         systemInstruction: { parts: [{ text: GEMINI_RULES }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 1, responseMimeType: 'application/json' },
       },
-    });
+    })); } catch (e) {
+      if (job.cancelled) throw e;
+      return { failed: 'rede' }; // segue sem o Gemini
+    }
     last = r.status;
     if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(r.body)))
       throw new AppError('A chave do Gemini não foi aceite. Corrige-a ou apaga-a nas Definições.');
@@ -255,7 +271,26 @@ function normalizeLyrics(text) {
   return t;
 }
 
-/** Faz a música num servidor. Devolve { audio, lyrics, title }. A letra feita fica em song para o servidor seguinte. */
+/** Guarda o áudio no telemóvel. A música já está feita, por isso insiste antes de desistir. */
+async function download(audio, token, onStep) {
+  onStep('A guardar no telemóvel');
+  const pick = audio.find(u => /\.mp3$/i.test(u)) || audio[0];
+  if (pick.startsWith('saved:')) return pick.slice(6);
+  const file = 'c' + Date.now().toString(36) + pick.match(/\.(mp3|flac|wav)$/i)[0].toLowerCase();
+  try {
+    await retryNet(5, () => {
+      if (job.cancelled) throw new AppError('cancelado');
+      return nativeCall(i => Native.fetchSong(i, pick, JSON.stringify(hfHeaders(token)), file)).promise;
+    });
+  } catch (e) {
+    if (job.cancelled) throw e;
+    throw new AppError('A música foi feita, mas não foi possível descarregá-la. ' + e.message);
+  }
+  if (job.cancelled) { Native.remove(file); throw new AppError('cancelado'); }
+  return file;
+}
+
+/** Faz a música num servidor. Devolve { file, lyrics, title }. A letra feita fica em song para o servidor seguinte. */
 async function makeOn(server, req, token, song, onStep) {
   const base = server.url, seconds = Math.min(req.seconds, server.max || req.seconds);
   const write = (msg, p) => onStep(msg || 'A escrever a letra', p), play = (msg, p) => onStep(msg || 'A compor e a gravar', p);
@@ -286,7 +321,7 @@ async function makeOn(server, req, token, song, onStep) {
     else g = await callSpace(base, token, '__call__', { prompt: song.caption, lyrics: song.lyrics.toLowerCase().replace(/\[pre-chorus\]/g, '[bridge]').replace('[instrumental]', '[inst]'), audio_duration: seconds, infer_step: 27 }, play);
   }
   if (!g.audio.length) throw new AppError(explain(g.out['Generation Status']));
-  return { audio: g.audio, lyrics: song.lyrics, title };
+  return { file: await download(g.audio, token, onStep), lyrics: song.lyrics, title };
 }
 
 async function tryServers(req, token, song, onStep) {
@@ -353,16 +388,7 @@ async function createSong(req, keys, onStep) {
   const made = await tryServers(req, keys.hf, { caption, lyrics, title }, onStep);
   lyrics = made.lyrics; title = title || made.title;
 
-  onStep('A guardar no telemóvel');
-  const id = 'c' + Date.now().toString(36);
-  const pick = made.audio.find(u => /\.mp3$/i.test(u)) || made.audio[0];
-  let file;
-  if (pick.startsWith('saved:')) file = pick.slice(6);
-  else {
-    file = id + pick.match(/\.(mp3|flac|wav)$/i)[0].toLowerCase();
-    if (job.cancelled) throw new AppError('cancelado');
-    await nativeCall(i => Native.fetchSong(i, pick, JSON.stringify(hfHeaders(keys.hf)), file)).promise;
-  }
+  const id = 'c' + Date.now().toString(36), file = made.file;
 
   if (!title) {
     const first = (req.mode === 'letra' ? req.text : req.text).split('\n').map(l => l.trim()).find(l => l && !/^[\[(]/.test(l)) || 'Sem título';

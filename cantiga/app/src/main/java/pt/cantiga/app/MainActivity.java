@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        WorkService.set(this, false);
         for (HttpURLConnection c : active.values()) pool.execute(c::disconnect);
         pool.shutdown();
         if (player != null) player.release();
@@ -297,6 +298,21 @@ public class MainActivity extends Activity {
                     tmp = new File(out.getPath() + ".part");
                     c = connect(url, headers);
                     int status = c.getResponseCode();
+                    // O ficheiro pode estar noutro servidor do Hugging Face: segue para lá sem enviar a chave.
+                    for (int hop = 0; hop < 3 && status >= 300 && status < 400; hop++) {
+                        URL next = new URL(c.getURL(), String.valueOf(c.getHeaderField("Location")));
+                        String h = next.getHost();
+                        if (!"https".equals(next.getProtocol())
+                                || !(h.endsWith(".hf.space") || h.endsWith(".hf.co") || h.endsWith(".huggingface.co"))) {
+                            throw new IOException("Endereço não permitido: " + h);
+                        }
+                        c.disconnect();
+                        c = (HttpURLConnection) next.openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(30_000);
+                        c.setReadTimeout(180_000);
+                        status = c.getResponseCode();
+                    }
                     if (status != 200) throw new IOException("HTTP " + status);
                     try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(tmp)) {
                         copy(in, o);
@@ -397,6 +413,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void keepScreen(boolean on) {
             runOnUiThread(() -> {
+                WorkService.set(MainActivity.this, on);
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });

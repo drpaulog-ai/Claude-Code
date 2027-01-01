@@ -1,0 +1,28 @@
+name: MangaStudio APK
+on:
+  push:
+    paths: ["mangastudio/**", ".github/workflows/mangastudio-apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mangastudio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Compilar
+        run: gradle assembleRelease --no-daemon --stacktrace && cp app/build/outputs/apk/release/app-release.apk MangaStudio.apk
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mangastudio-${{ github.run_number }}" MangaStudio.apk --target "$GITHUB_SHA" \
+            --title "MangaStudio 1.0.${{ github.run_number }}" \
+            --notes "Abre esta página no telemóvel e toca em MangaStudio.apk para instalar. Android 10 ou superior."

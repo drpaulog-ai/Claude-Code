@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MangaStudio</title>
+<style>
+@font-face{font-family:Comica;font-weight:700;src:url(comic.woff2)}
+@font-face{font-family:Bangers;src:url(bangers.woff2)}
+:root{--papel:#f3f3f0;--folha:#fff;--tinta:#161616;--suave:#5d5d58;--linha:#d2d2cc;--acento:#b3261e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--papel);color:var(--tinta);font:17px/1.45 system-ui,Roboto,sans-serif;overflow-wrap:anywhere}
+header{position:sticky;top:0;z-index:5;background:var(--tinta);color:#fff;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 16px;min-height:56px}
+header h1{font:26px/1 Bangers;letter-spacing:.03em;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:3px}
+header button{background:none;border:0;color:#fff;padding:0 12px}
+main{padding:20px 16px 110px;max-width:720px;margin:auto}main.ler{padding:0 0 90px;max-width:560px}
+h2{font-size:21px;line-height:1.25;margin:0 0 8px}h3{font-size:17px;margin:0}p{margin:0 0 14px}.nota{color:var(--suave);font-size:15px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 16px;border:1px solid var(--tinta);border-radius:6px;background:var(--folha)}button:active{background:#e2e2dc}button:disabled{opacity:.45}
+.p{background:var(--acento);border-color:var(--acento);color:#fff;font-weight:600}.p:active{background:#8f1d17}.cheio{width:100%}
+input,textarea,select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #85857f;border-radius:6px;background:var(--folha);color:var(--tinta)}textarea{display:block;resize:vertical}
+label{display:block;font-size:15px;color:var(--suave);margin-bottom:14px}label>*{margin-top:4px;color:var(--tinta);font-size:17px}
+:focus-visible{outline:3px solid #2b6fd6;outline-offset:1px}
+.g{display:grid;gap:14px}.dois{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dois label{margin:0}.ac{display:flex;flex-wrap:wrap;gap:8px}
+.cx{background:var(--folha);border:1px solid var(--linha);border-radius:8px;padding:14px;display:grid;gap:12px}.cx label{margin:0}
+.livro{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center;text-align:left;width:100%;padding:10px;border-color:var(--linha)}.livro b{display:block;font-size:18px;line-height:1.25}
+.livro img,.livro i{width:76px;height:104px;object-fit:cover;border-radius:4px;background:#dcdcd6;display:block}
+.fig{width:100%;border-radius:4px;display:block;background:#dcdcd6}.ret{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:start}.ret img,.ret i{width:104px;height:130px;object-fit:cover;object-position:top;background:#dcdcd6;border-radius:4px;display:block}
+.fala{border-top:1px solid var(--linha);padding-top:12px;display:grid;gap:8px}
+nav{display:flex;background:var(--tinta);position:sticky;top:56px;z-index:4}nav button{flex:1 1 auto;overflow-wrap:normal;font-size:16px;border:0;border-radius:0;background:none;color:#c9c9c3;border-bottom:3px solid transparent;padding:0 4px}nav button[aria-selected=true]{color:#fff;border-color:#ff6a5e;font-weight:600}
+#aviso{position:sticky;top:0;z-index:9;background:#fff;border:2px solid var(--acento);margin:12px;padding:12px 14px;border-radius:6px;display:flex;gap:10px;align-items:center}#aviso span{flex:1}
+#barra{position:fixed;bottom:0;left:0;right:0;background:var(--folha);border-top:2px solid var(--tinta);padding:8px 12px;display:flex;gap:10px;align-items:center;z-index:6}#barra span{flex:1;font-size:15px;line-height:1.3}
+.tira{display:block;width:100%;border:0}.tira[data-esp]{background:#dcdcd6}
+ol{padding-left:22px;margin:0 0 14px}li{margin-bottom:8px}summary{min-height:44px;display:flex;align-items:center;color:var(--suave)}[hidden]{display:none!important}
+header,nav,#barra{transition:transform .22s}.limpo header,.limpo nav{transform:translateY(-112px)}.limpo #barra{transform:translateY(110%)}@media(prefers-reduced-motion:reduce){header,nav,#barra{transition:none}}
+.esc{display:flex;gap:10px;align-items:center;font-size:17px;color:var(--tinta);min-height:44px}.esc input{width:22px;min-height:22px;margin:0}
+</style></head><body>
+<header><button id="voltar" aria-label="Voltar" hidden>Voltar</button><h1 id="tit">MangaStudio</h1><button id="def">Definições</button></header>
+<nav id="sep" role="tablist" hidden></nav>
+<div id="aviso" role="alert" hidden><span></span><button>Fechar</button></div>
+<main id="ecra"></main>
+<div id="barra" hidden><span role="status"></span><button id="b2" hidden></button><button id="b1" class="p"></button></div>
+<script src="engine.js"></script><script src="app.js"></script></body></html>

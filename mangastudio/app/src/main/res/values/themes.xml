@@ -1,0 +1,7 @@
+<resources>
+    <color name="icon_bg">#B3261E</color>
+    <style name="Theme.MangaStudio" parent="@android:style/Theme.DeviceDefault.Light">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

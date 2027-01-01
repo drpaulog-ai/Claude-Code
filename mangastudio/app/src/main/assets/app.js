@@ -66,7 +66,7 @@ function definicoes() {
       const falta = [!Native.get("gemini") && "Gemini", !Native.get("cf_chave") && "Cloudflare"].filter(Boolean);
       await ir("def"); aviso(falta.length ? "Guardado. Ainda falta: " + falta.join(" e ") + "." : "Está tudo pronto. Já pode criar livros.");
     }, "A testar…"), "p cheio"),
-    el("p", { className: "nota", textContent: "As chaves ficam só neste telemóvel. O texto vai para a Google, que no plano gratuito o pode usar para melhorar os produtos dela. Os pedidos de desenho e as imagens das personagens vão para a Cloudflare." }),
+    el("p", { className: "nota", textContent: "As chaves ficam só neste telemóvel. O texto, e também as imagens quando a app compara as personagens ou lê o aspeto delas, vão para a Google, que no plano gratuito os pode usar para melhorar os produtos dela. Os pedidos de desenho e as imagens das personagens vão para a Cloudflare." }),
     el("p", { className: "nota", textContent: `Hoje já gastou ${Math.round(Math.min(100, gasto() / LIMITE * 100))}% dos desenhos grátis. O contador recomeça à meia-noite, hora UTC.` })));
 }
 
@@ -94,7 +94,7 @@ function falasDe(c, cx) {
 }
 function cartao(c, i) {
   const im = el("img", { className: "fig", alt: c.descricao, style: `aspect-ratio:${FORMATOS[c.formato].join("/")}` }), falas = el("div", { className: "g" }), ac = el("div", { className: "ac" }), cena = el("textarea", { rows: 5, maxLength: 1400, value: c.cena, oninput(e) { c.cena = e.target.value; mudou(); } });
-  const cx = el("div", { className: "cx", "data-cena": c.id }, el("h3", { textContent: i < 0 ? "Capa" : "Vinheta " + (i + 1) }), im, ac);
+  const cx = el("div", { className: "cx", "data-cena": c.id }, ...[el("h3", { textContent: i < 0 ? "Capa" : "Vinheta " + (i + 1) }), c.alerta && el("p", { style: "margin:0;border-left:4px solid var(--acento);padding-left:10px", textContent: "A rever: " + c.alerta }), im, ac].filter(Boolean));
   foto(c.id, im).then(async tem => {
     if (!tem) im.hidden = true; const ant = tem && await Dados.imagem(c.id + "_ant");
     ac.append(bt(tem ? "Desenhar outra vez" : "Desenhar", tenta(() => desenhar([c.id]))), ...(tem ? [bt("Qualidade máxima", tenta(() => desenhar([c.id], MAXIMA)))] : []),
@@ -111,23 +111,26 @@ function cartao(c, i) {
 const mover = (i, d) => { const [c] = L.cenas.splice(i, 1); L.cenas.splice(i + d, 0, c); refazer(c.id); };
 function refazer(id) { gravar().then(vinhetas).then(() => { const e = id && E.querySelector(`[data-cena="${id}"]`); if (e) e.scrollIntoView(); barra(); }).catch(falha); }
 function dupla(x, f) { let a = 0; return bt(x, tenta(async b => { if (Date.now() - a > 4000) { a = Date.now(); b.textContent = "Carregue de novo para apagar"; setTimeout(() => { b.textContent = x; }, 4000); return; } await f(); })); }
-function vinhetas() { E.replaceChildren(el("div", { className: "g" }, el("p", { className: "nota", style: "margin:0", textContent: "A qualidade máxima demora mais e gasta cerca de 13 desenhos normais. Guarde-a para a capa e para as vinhetas difíceis." }), cartao(L.capa, -1), L.cenas.map(cartao))); }
+function vinhetas() { E.replaceChildren(el("div", { className: "g" }, el("p", { className: "nota", style: "margin:0", textContent: "A qualidade máxima demora mais e gasta cerca de 13 desenhos normais. Guarde-a para a capa e para as vinhetas difíceis." }),
+    bt("Verificar as personagens em todo o livro", tenta(async b => { let n = 0, m = 0; const cs = cenasDe(L).filter(c => c.personagens.length), l = L; try { for (const c of cs) { b.textContent = `A verificar ${++n} de ${cs.length}…`; await reverCena(l, c); if (c.alerta) m++; } } finally { await Dados.guardar(l); } if (L !== l) return; if (vista === "livro" && aba === "vin") vinhetas(); const maus = cs.filter(c => c.alerta).map(c => c === l.capa ? "capa" : l.cenas.indexOf(c) + 1); aviso(m ? "Vinhetas a rever: " + maus.join(", ") + "." : "As personagens estão iguais em todo o livro."); }, "A verificar…")), cartao(L.capa, -1), L.cenas.map(cartao))); }
 function personagens() {
   const um = p => {
-    const im = el("img", { alt: "Imagem de " + p.nome }), ac = el("div", { className: "ac" }), f = el("input", { type: "file", accept: "image/*", hidden: true, onchange: tenta(async () => { const x = f.files[0]; if (!x) return; await Dados.porImagem("p" + p.id, await comoJpeg(x, 1024)); troca(); }) });
-    const cx = el("div", { className: "cx" }, el("h3", { textContent: p.nome }), el("div", { className: "ret" }, im, ac), f, campo("Aspeto, em inglês", p, "visual", { rows: 4, maxLength: 500 }), campo("Papel na história", p, "papel", { rows: 2, maxLength: 300 }));
+    const im = el("img", { alt: "Imagem de " + p.nome }), ac = el("div", { className: "ac" }), f = el("input", { type: "file", accept: "image/*", hidden: true, onchange: tenta(async () => { const x = f.files[0]; if (!x) return; const j = await comoJpeg(x, 1024); await Dados.porImagem("p" + p.id, j); await Dados.porImagem("o" + p.id, j); p.neutro = p.criado = false; await gravar(); troca(); }) });
+    const cx = el("div", { className: "cx" }, el("h3", { textContent: p.nome }), el("p", { className: "nota", style: "margin:0", textContent: p.neutro ? "Retrato pronto. Todos os desenhos seguem esta imagem." : "Ainda sem retrato neutro." }), el("div", { className: "ret" }, im, ac), f, campo("Aspeto, em inglês", p, "visual", { rows: 4, maxLength: 500 }), campo("Papel na história", p, "papel", { rows: 2, maxLength: 300 }));
     const troca = () => cx.replaceWith(um(p));
-    foto("p" + p.id, im).then(tem => { if (!tem) im.replaceWith(el("i")); ac.append(bt(tem ? "Mudar imagem" : "Escolher imagem", () => f.click()), bt(tem ? "Criar retrato neutro" : "Criar retrato", tenta(async () => { Native.working(true); try { await desenharRetrato(L, p); } finally { Native.working(!!TR); } troca(); barra(); }, "A desenhar…")),
+    const retrato = m => tenta(async () => { Native.working(true); try { await desenharRetrato(L, p, m); } finally { Native.working(!!TR); } troca(); barra(); }, "A desenhar…");
+    foto("p" + p.id, im).then(async tem => { const org = p.neutro && !p.criado && await Dados.imagem("o" + p.id); if (!tem) im.replaceWith(el("i")); ac.append(bt(tem ? "Mudar imagem" : "Escolher imagem", () => f.click()), bt(p.neutro ? "Repetir retrato" : tem ? "Criar retrato neutro" : "Criar retrato", retrato()), tem && bt("Retrato em qualidade máxima", retrato(MAXIMA)) || "",
+      org ? bt("Voltar à imagem original", tenta(async () => { await Dados.porImagem("p" + p.id, org); p.neutro = false; await gravar(); troca(); })) : "",
       tem && bt("Ler aspeto da imagem", tenta(async () => { p.visual = await lerAspeto(await Dados.imagem("p" + p.id)); await gravar(); troca(); }, "A ler…")) || ""); }).catch(falha);
     return cx;
   };
   E.replaceChildren(el("div", { className: "g" }, el("p", { style: "margin:0", textContent: "A imagem de cada personagem é seguida em todos os desenhos, mesmo quando aparecem várias juntas. Se não escolher nenhuma, a app cria um retrato." }),
-    el("p", { className: "nota", style: "margin:0", textContent: "Se a imagem tiver uma pose ou expressão forte, use “Criar retrato neutro” para ela não se repetir em todas as vinhetas." }), L.personagens.map(um)));
+    el("p", { className: "nota", style: "margin:0", textContent: "Crie o retrato neutro de cada uma e repita até gostar, antes de desenhar o livro. Parte sempre da sua imagem original, e é ele que mantém a personagem igual do princípio ao fim." }), L.personagens.map(um)));
 }
 function mais() {
   const exp = (x, f, ext, tipo, part) => bt(x, tenta(async b => { await gravar(); const bl = await f(L, (i, n) => { b.textContent = `A preparar ${i + 1} de ${n}…`; }); await entregar(bl, (L.titulo.replace(/[\\/:*?"<>|]/g, " ").trim() || "Livro") + ext, tipo, !!part); aviso(part ? "" : "Guardado na pasta Transferências/MangaStudio."); }, "A preparar…"), "cheio");
   E.replaceChildren(el("div", { className: "g" }, campo("Título", L, "titulo", { maxLength: 90, depois: () => { $("tit").textContent = L.titulo; } }), campo("Autor", L, "autor", { maxLength: 60 }),
-    opc("Estilo dos desenhos", L, "estilo", Object.entries(ESTILOS).map(([k, v]) => [k, v[0]])), el("p", { className: "nota", textContent: "Se mudar o estilo, desenhe outra vez as vinhetas que já tinha." }), opc("Fundo entre vinhetas", L, "fundo", [["branco", "Branco"], ["preto", "Preto"]]),
+    opc("Estilo dos desenhos", L, "estilo", Object.entries(ESTILOS).map(([k, v]) => [k, v[0]])), el("p", { className: "nota", textContent: "Se mudar o estilo, desenhe outra vez as vinhetas que já tinha." }), el("label", { className: "esc" }, el("input", { type: "checkbox", checked: L.verificar !== false, onchange(e) { L.verificar = e.target.checked; mudou(); } }), "Comparar cada desenho com as personagens"), el("p", { className: "nota", textContent: "O Gemini compara cada desenho com os retratos. Se uma personagem sair diferente, a app desenha a vinheta mais uma vez." }), opc("Fundo entre vinhetas", L, "fundo", [["branco", "Branco"], ["preto", "Preto"]]),
     el("h2", { style: "margin-top:10px", textContent: "Guardar e partilhar" }), exp("Guardar em PDF contínuo", criarPdf, ".pdf", "application/pdf"), exp("Partilhar o PDF", criarPdf, ".pdf", "application/pdf", true), exp("Guardar imagens para publicar (ZIP)", criarZip, ".zip", "application/zip"), exp("Guardar cópia do livro", criarCopia, ".mangastudio.json", "application/json"),
     el("p", { className: "nota", textContent: "A cópia permite voltar a editar o livro noutro telemóvel. Se desinstalar a app, os livros sem cópia perdem-se." }),
     dupla("Apagar este livro", async () => { if (TR && TR.l.id === L.id) throw new Erro("Pare primeiro os desenhos deste livro."); clearTimeout(gravador); const l = L; L = null; await Dados.apagar(l); await ir("inicio"); })));
@@ -150,7 +153,7 @@ async function trabalhar() {
   try {
     while (T.fila.length && !T.parar) {
       const [id, modelo] = T.fila.shift(), l = L && L.id === T.l.id ? L : T.l, c = cenasDe(l).find(c => c.id === id); T.l = l;
-      if (c) try { await desenharCena(l, c, modelo); await mostrar(id); } catch (e) { if (e.tipo !== "cena") throw e; T.falhas++; fim = `${c === l.capa ? "A capa" : "A vinheta " + (l.cenas.indexOf(c) + 1)} ficou por desenhar. ${e.message}`; }
+      if (c) try { await desenharCena(l, c, modelo, m => { T.nota = m; barra(); }); T.nota = ""; await mostrar(id); } catch (e) { if (e.tipo !== "cena") throw e; T.falhas++; fim = `${c === l.capa ? "A capa" : "A vinheta " + (l.cenas.indexOf(c) + 1)} ficou por desenhar. ${e.message}`; }
       T.feitos++; barra();
     }
   } catch (e) { TR = null; Native.working(false); await barra(); return falha(e); }
@@ -164,12 +167,12 @@ async function mostrar(id) {
 }
 async function barra() {
   const B = $("barra"), x = B.firstElementChild, a = $("b1"), b = $("b2"); b.hidden = true;
-  if (TR) { B.hidden = false; x.textContent = TR.parar ? "A acabar o desenho atual…" : `A desenhar ${Math.min(TR.feitos + 1, TR.total)} de ${TR.total}`; a.textContent = "Parar"; a.disabled = TR.parar; a.onclick = () => { TR.parar = true; barra(); }; return; }
+  if (TR) { B.hidden = false; x.textContent = TR.parar ? "A acabar o desenho atual…" : `A desenhar ${Math.min(TR.feitos + 1, TR.total)} de ${TR.total}. ${TR.nota || ""}`; a.textContent = "Parar"; a.disabled = TR.parar; a.onclick = () => { TR.parar = true; barra(); }; return; }
   B.hidden = true; if (vista !== "livro") return; const l = L, falta = [];
   for (const c of cenasDe(l)) if (!await Dados.imagem(c.id)) falta.push(c.id);
   if (L !== l || TR || vista !== "livro" || !falta.length) return;
-  const resto = Math.max(0, Math.floor((LIMITE - gasto()) / 115)); B.hidden = false; a.disabled = false;
-  x.textContent = `${falta.length === 1 ? "Falta 1 desenho" : `Faltam ${falta.length} desenhos`}. Hoje ainda dá para cerca de ${resto}.`; a.textContent = "Desenhar tudo"; a.onclick = tenta(() => desenhar(falta));
+  const resto = Math.max(0, Math.floor((LIMITE - gasto()) / 130)); B.hidden = false; a.disabled = false;
+  x.textContent = `${falta.length === 1 ? "Falta 1 desenho" : `Faltam ${falta.length} desenhos`}. Hoje ainda dá para cerca de ${resto}.`; a.textContent = "Desenhar tudo"; a.onclick = tenta(async () => { const sem = l.personagens.filter(p => !p.neutro).map(p => p.nome); if (sem.length && !l.avisado) { l.avisado = true; await gravar(); await ir("livro", "pers"); return aviso(`Para as personagens ficarem iguais em todo o livro, crie primeiro o retrato neutro de: ${sem.join(", ")}. Se preferir avançar já, carregue outra vez em “Desenhar tudo”.`); } await desenhar(falta); });
 }
 window.addEventListener("unhandledrejection", e => falha(e.reason || new Error("Erro inesperado")));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

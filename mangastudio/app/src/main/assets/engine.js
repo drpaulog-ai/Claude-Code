@@ -6,8 +6,8 @@ class Erro extends Error { constructor(m, tipo) { super(m); this.tipo = tipo || 
 // ---------- dados ----------
 let _db;
 const db = () => _db || (_db = new Promise((ok, ko) => {
-  const r = indexedDB.open("mangastudio", 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore("livros", { keyPath: "id" }); r.result.createObjectStore("imagens"); };
+  const r = indexedDB.open("mangastudio", 2);
+  r.onupgradeneeded = () => { const d = r.result, tem = d.objectStoreNames; if (!tem.contains("livros")) d.createObjectStore("livros", { keyPath: "id" }); if (!tem.contains("imagens")) d.createObjectStore("imagens"); if (!tem.contains("elenco")) d.createObjectStore("elenco", { keyPath: "id" }); };
   r.onsuccess = () => ok(r.result);
   r.onerror = () => ko(new Erro("Não foi possível abrir os dados da app."));
 }));
@@ -17,16 +17,31 @@ async function tx(loja, modo, f) {
 }
 const Dados = {
   livros: () => tx("livros", "readonly", s => s.getAll()).then(l => l.sort((a, b) => b.data - a.data)),
-  guardar: l => { l.data = Date.now(); return tx("livros", "readwrite", s => s.put(structuredClone(l))); },
+  elenco: () => tx("elenco", "readonly", s => s.getAll()).then(l => l.sort((a, b) => a.ordem - b.ordem)),
+  porElenco: p => tx("elenco", "readwrite", s => s.put({ id: p.id, nome: p.nome, papel: p.papel, visual: p.visual, neutro: !!p.neutro, criado: !!p.criado, ordem: p.ordem || Date.now(), elenco: true })),
+  async tirarElenco(p) { // as imagens ficam se algum livro ainda usar esta personagem
+    await tx("elenco", "readwrite", s => s.delete(p.id));
+    if (!(await this.livros()).some(l => l.personagens.some(q => q.id === p.id))) { await this.tirarImagem("p" + p.id); await this.tirarImagem("o" + p.id); }
+  },
+  guardar: l => { if (l.soElenco) return Promise.all(l.personagens.map(p => Dados.porElenco(p))); l.data = Date.now(); return tx("livros", "readwrite", s => s.put(structuredClone(l))); },
   imagem: k => tx("imagens", "readonly", s => s.get(k)),
   porImagem: (k, b) => tx("imagens", "readwrite", s => s.put(b, k)),
   tirarImagem: k => tx("imagens", "readwrite", s => s.delete(k)),
   async apagar(l) {
     for (const c of cenasDe(l)) { await this.tirarImagem(c.id); await this.tirarImagem(c.id + "_ant"); }
-    for (const p of l.personagens) { await this.tirarImagem("p" + p.id); await this.tirarImagem("o" + p.id); }
+    const fixas = new Set((await this.elenco()).map(p => p.id));
+    for (const p of l.personagens) if (!fixas.has(p.id)) { await this.tirarImagem("p" + p.id); await this.tirarImagem("o" + p.id); }
     await tx("livros", "readwrite", s => s.delete(l.id));
   }
 };
+/** As personagens do elenco fixo têm o mesmo id em todos os livros: o retrato e o aspeto vêm sempre de lá. */
+async function ligar(l) {
+  if (l.soElenco) return l;
+  const e = new Map((await Dados.elenco()).map(p => [p.id, p]));
+  for (const p of l.personagens) { const f = e.get(p.id); p.elenco = !!f; if (f) { p.visual = f.visual; p.neutro = f.neutro; p.criado = f.criado; } }
+  return l;
+}
+const chaveNome = s => s.normalize("NFD").replace(/[^a-z0-9 ]/gi, "").toLowerCase().replace(/\s+/g, " ").trim();
 const cenasDe = l => [l.capa, ...l.cenas];
 
 // ---------- rede ----------
@@ -63,7 +78,7 @@ function limparCena(c) {
 function limparLivro(l) {
   return { id: idOk(l.id), data: Date.now(), titulo: t(l.titulo, 90) || "Sem título", autor: t(l.autor, 60), argumento: t(l.argumento, 30000),
     estilo: ESTILOS[l.estilo] ? l.estilo : "manhwa", verificar: l.verificar !== false, fundo: um(l.fundo, ["branco", "preto"], "branco"), capa: { ...limparCena(l.capa), formato: "alto", falas: [] },
-    personagens: (l.personagens || []).map(p => ({ id: idOk(p.id), nome: t(p.nome, 60), papel: t(p.papel, 300), visual: t(p.visual, 500), neutro: !!p.neutro, criado: !!p.criado })).slice(0, 12),
+    personagens: (l.personagens || []).map(p => ({ id: idOk(p.id), nome: t(p.nome, 60), papel: t(p.papel, 300), visual: t(p.visual, 500), neutro: !!p.neutro, criado: !!p.criado, elenco: !!p.elenco })).slice(0, 12),
     cenas: (l.cenas || []).map(limparCena).slice(0, 80) };
 }
 
@@ -73,7 +88,11 @@ const S = { type: "STRING" }, L_ = x => ({ type: "ARRAY", items: x }), O = p => 
 const ESQ_CENA = O({ descricao: S, cena: S, personagens: L_(S), formato: En(Object.keys(FORMATOS)), pausa: En(["curta", "normal", "longa"]), falas: L_(O({ quem: S, texto: S, tipo: En(TIPOS) })) });
 const ESQ_LIVRO = O({ titulo: S, personagens: L_(O({ nome: S, papel: S, visual: S })), capa: O({ descricao: S, cena: S, personagens: L_(S) }), cenas: L_(ESQ_CENA) });
 const REGRA_CENA = `"cena" é a instrução para o modelo de desenho, em inglês corrente, 2 a 4 frases concretas: enquadramento (close-up, upper body, full body, wide shot, low angle...), quem aparece, pelo nome exato, e em que lado, a ação, a expressão da cara, os objetos, o local com móveis e fundo, a luz. Não descrevas cabelo, roupa nem feições das personagens da lista, porque isso é acrescentado à parte. Nunca chames "small", "little" ou "tiny" a um adulto: uma diferença de altura escreve-se "a head shorter, but an adult". Nunca peças texto, letras, balões nem onomatopeias na imagem.`;
-const guiaoTexto = (arg, n) => `És argumentista de webtoons e manhwas, lidos no telemóvel a deslizar para baixo. Transforma o argumento num episódio completo com ${n} vinhetas (mais ou menos 2).
+const elencoTexto = e => e.length ? `
+ELENCO FIXO DA SÉRIE: quando a história falar destas pessoas ou coisas, mesmo por uma alcunha ou pelo cargo, usa exatamente o nome indicado em personagens[].nome, em cenas[].personagens e em falas[].quem. Copia o visual sem o mudar e não inventes outra versão delas. Só entram em personagens as que aparecem nesta história.
+${JSON.stringify(e.map(p => ({ nome: p.nome, papel: p.papel, visual: p.visual })))}
+` : "";
+const guiaoTexto = (arg, n, e = []) => `És argumentista de webtoons e manhwas, lidos no telemóvel a deslizar para baixo. Transforma o argumento num episódio completo com ${n} vinhetas (mais ou menos 2).
 Regras:
 - titulo, papel, descricao e falas em português europeu. Falas curtas, até 16 palavras, no máximo 3 por vinheta. Algumas vinhetas não têm falas.
 - tipo: fala, pensamento, grito ou narracao. Em narracao, quem fica vazio.
@@ -83,7 +102,7 @@ Regras:
 - ${REGRA_CENA}
 - cenas[].personagens: nomes exatos de quem se vê, no máximo 3. Alterna planos de grupo com planos individuais.
 - Começa por situar o lugar e termina a história na última vinheta. Conteúdo adequado a todos os públicos.
-
+${elencoTexto(e)}
 ARGUMENTO:
 ${arg}`;
 
@@ -108,9 +127,12 @@ async function gemini(partes, esquema, modelos = MODELOS) {
   }
   throw ultimo;
 }
-const criarGuiao = async (arg, n, extra) => {
-  const l = limparLivro({ ...await gemini([{ text: guiaoTexto(arg, n) }], ESQ_LIVRO), argumento: arg, ...extra, id: "" });
+const criarGuiao = async (arg, n, extra, elenco = []) => {
+  const l = limparLivro({ ...await gemini([{ text: guiaoTexto(arg, n, elenco) }], ESQ_LIVRO), argumento: arg, ...extra, id: "" });
   if (!l.cenas.length) throw new Erro("O guião veio vazio. Tente outra vez.");
+  const fixo = new Map(elenco.map(p => [chaveNome(p.nome), p])), novo = n => (fixo.get(chaveNome(n)) || { nome: n }).nome, visto = new Set();
+  l.personagens = l.personagens.map(p => { const f = fixo.get(chaveNome(p.nome)); return f ? { ...f, elenco: true } : p; }).filter(p => !visto.has(p.id) && visto.add(p.id));
+  for (const c of cenasDe(l)) { c.personagens = c.personagens.map(novo); for (const f of c.falas) f.quem = novo(f.quem); }
   return l;
 };
 const reescreverCena = (l, c) => gemini([{ text: `Escreve a instrução de desenho de uma vinheta de banda desenhada. ${REGRA_CENA}\nDADOS: ` + JSON.stringify({ personagens_na_vinheta: c.personagens, papeis: l.personagens.map(p => [p.nome, p.papel]), descricao: c.descricao, falas: c.falas.map(f => f.texto), instrucao_anterior: c.cena }) }], O({ cena: S })).then(r => t(r.cena, 1400));
@@ -169,16 +191,18 @@ const presentes = (l, c) => c.personagens.map(n => l.personagens.find(p => p.nom
 function idade(p) { const n = +(/(\d{1,3})[- ]years?[- ]old/i.exec(p.visual) || [])[1]; return n >= 18 ? ` ${p.nome} is an adult who looks ${n} years old, with an adult face, adult head and adult body proportions, never a child or teenager.` : n ? ` ${p.nome} looks ${n} years old.` : ""; }
 function promptCena(l, c, comRef, caras = [], correcao = "") {
   const ps = presentes(l, c);
-  const quem = ps.map(p => { const i = comRef.indexOf(p.id); const k = caras.indexOf(p.id); return `${p.nome}${i >= 0 ? ` is the person in reference image ${i}${k >= 0 ? `, with a face close-up in reference image ${comRef.length + k}` : ""}` : ""}: ${p.visual}.${idade(p)}`; }).join(" ");
+  const quem = ps.map(p => { const i = comRef.indexOf(p.id); const k = caras.indexOf(p.id); return `${p.nome}${i >= 0 ? ` is the ${coisa(p) ? "object" : "person"} in reference image ${i}${k >= 0 ? `, with a face close-up in reference image ${comRef.length + k}` : ""}` : ""}: ${p.visual}.${idade(p)}`; }).join(" ");
   const fiel = comRef.length ? " Character consistency is the top priority. Keep each character's face, hairstyle, facial hair, age, body type, clothes and clothing colors exactly as in their reference image, but give them the new pose, expression and setting described here." + (comRef.length > 1 ? " They are different people: do not mix their faces or clothes." : "") : "";
   return `${ESTILOS[l.estilo][1]}. Scene: ${c.cena || c.descricao} ${quem ? "Characters: " + quem : ""}${fiel} ${ps.length > 1 ? "Differences in height are only differences in body height between adults of normal proportions, unless a character is described as a child. " : ""}${correcao ? "Important correction: " + correcao + " " : ""}${c === l.capa ? "Striking cover composition with calm empty space at the top. " : ""}${SEM_TEXTO}`.replace(/\s+/g, " ").trim();
 }
+const coisa = p => /\b(robot|machine|kiosk|device)\b/i.test(p.visual);
 /** O retrato parte sempre da imagem original, para as repetições não se afastarem dela. */
 async function desenharRetrato(l, p, modelo = NORMAL) {
   let atual = await Dados.imagem("o" + p.id);
   if (!atual && !p.criado) { atual = await Dados.imagem("p" + p.id); if (atual) await Dados.porImagem("o" + p.id, atual); }
-  const im = await cloudflare(modelo, `${ESTILOS[l.estilo][1].replace(", detailed background", "")}. Character reference portrait of one person, ${p.visual}.${idade(p)} ${atual ? "Same person as in reference image 0: keep the face, hairstyle, age, body type and clothes exactly the same. " : ""}Shown from the waist up, facing the viewer, relaxed neutral expression, arms down, empty hands, plain light grey background, even light, no effects. ${SEM_TEXTO}`, 1024, 1024, atual ? [atual] : []);
-  await Dados.porImagem("p" + p.id, im); p.neutro = true; p.criado = !atual; await Dados.guardar(l);
+  const base = ESTILOS[l.estilo][1].replace(", detailed background", "");
+  const im = await cloudflare(modelo, coisa(p) ? `${base}. Design reference of one object, ${p.visual}. ${atual ? "Same object as in reference image 0, with exactly the same design and colors. " : ""}Full object, front view, centered, plain light grey background, even light, no people. ${SEM_TEXTO}` : `${base}. Character reference portrait of one person, ${p.visual}.${idade(p)} ${atual ? "Same person as in reference image 0: keep the face, hairstyle, age, body type and clothes exactly the same. " : ""}Shown from the waist up, facing the viewer, relaxed neutral expression, arms down, empty hands, plain light grey background, even light, no effects. ${SEM_TEXTO}`, 1024, 1024, atual ? [atual] : []);
+  await Dados.porImagem("p" + p.id, im); p.neutro = true; p.criado = !atual; if (p.elenco && !l.soElenco) { const f = (await Dados.elenco()).find(q => q.id === p.id); if (f) await Dados.porElenco({ ...f, neutro: true, criado: p.criado }); } await Dados.guardar(l);
   return im;
 }
 /** Nos retratos neutros a cara está sempre no mesmo sítio: recorta-a para dar ao modelo mais pormenor. */
@@ -188,9 +212,10 @@ async function recorteCara(blob) {
   return new Promise(r => c.toBlob(r, "image/jpeg", 0.93));
 }
 async function desenharCena(l, c, modelo = NORMAL, aviso = () => { }) {
+  await ligar(l);
   const ps = presentes(l, c), refs = [], caras = [], rec = [];
   for (const p of ps) refs.push(await Dados.imagem("p" + p.id) || await desenharRetrato(l, p));
-  for (const [i, p] of ps.entries()) if (ps.length <= 2 && p.neutro) { rec.push(await recorteCara(refs[i])); caras.push(p.id); }
+  for (const [i, p] of ps.entries()) if (ps.length <= 2 && p.neutro && !coisa(p)) { rec.push(await recorteCara(refs[i])); caras.push(p.id); }
   const [w, h] = FORMATOS[c.formato], fazer = corr => cloudflare(modelo, promptCena(l, c, ps.map(p => p.id), caras, corr), w, h, [...refs, ...rec]);
   const guardar = async im => { const ant = await Dados.imagem(c.id); if (ant) await Dados.porImagem(c.id + "_ant", ant); await Dados.porImagem(c.id, im); };
   const ver = async im => { try { return await verificar(ps, refs, im); } catch { return null; } }; // sem quota do Gemini, o desenho fica como está
@@ -312,13 +337,30 @@ async function criarCopia(l) {
   for (const k of [...cenasDe(l).map(c => c.id), ...l.personagens.flatMap(p => ["p" + p.id, "o" + p.id])]) { const b = await Dados.imagem(k); if (b) imagens[k] = await b64(b); }
   return new Blob([JSON.stringify({ mangastudio: 1, livro: l, imagens })], { type: "application/json" });
 }
+async function importarElenco(d) {
+  const ja = new Set((await Dados.elenco()).map(p => chaveNome(p.nome))); let n = 0, saltadas = 0, ordem = Date.now();
+  for (const q of d.elenco.slice(0, 40)) {
+    const p = limparLivro({ personagens: [q] }).personagens[0], ims = d.imagens || {}; if (!p.nome) continue;
+    if (ja.has(chaveNome(p.nome))) { saltadas++; continue; }
+    const velho = q.id; p.id = novoId(); p.ordem = ordem++;
+    for (const pre of ["p", "o"]) if (ims[pre + velho]) await Dados.porImagem(pre + p.id, await comoJpeg(deB64(ims[pre + velho], "image/jpeg"), 1600));
+    await Dados.porElenco(p); n++;
+  }
+  return { elenco: true, n, saltadas };
+}
+async function copiaElenco() {
+  const elenco = await Dados.elenco(), imagens = {};
+  for (const p of elenco) for (const pre of ["p", "o"]) { const b = await Dados.imagem(pre + p.id); if (b) imagens[pre + p.id] = await b64(b); }
+  return new Blob([JSON.stringify({ mangastudio: 1, elenco, imagens })], { type: "application/json" });
+}
 async function importar(ficheiro) {
   let d; try { d = JSON.parse(await ficheiro.text()); } catch { }
+  if (d && d.mangastudio && d.elenco) return importarElenco(d);
   if (!d || !d.mangastudio || !d.livro) throw new Erro("Esse ficheiro não é um livro do MangaStudio.");
   const l = limparLivro(d.livro), troca = {}; // ids novos, para nunca escrever por cima de um livro que já cá esteja
   const novo = i => troca[i] = novoId();
   const pares = [...cenasDe(l).map(c => [c, ""]), ...l.personagens.map(p => [p, "p"])]; l.id = novoId();
-  for (const [o, pre] of pares) { const k = pre + o.id, im = (d.imagens || {})[k]; const org = pre && (d.imagens || {})["o" + o.id]; o.id = novo(k); if (im) await Dados.porImagem(pre + o.id, await comoJpeg(deB64(im, "image/jpeg"), 1600)); if (org) await Dados.porImagem("o" + o.id, await comoJpeg(deB64(org, "image/jpeg"), 1600)); }
+  for (const [o, pre] of pares) { const k = pre + o.id, im = (d.imagens || {})[k]; const org = pre && (d.imagens || {})["o" + o.id]; o.id = novo(k); if (pre) o.elenco = false; if (im) await Dados.porImagem(pre + o.id, await comoJpeg(deB64(im, "image/jpeg"), 1600)); if (org) await Dados.porImagem("o" + o.id, await comoJpeg(deB64(org, "image/jpeg"), 1600)); }
   await Dados.guardar(l); return l;
 }
 async function entregar(blob, nome, tipo, partilhar) {

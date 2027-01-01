@@ -6,7 +6,7 @@ let L = null, vista = "inicio", aba = "ler", TR = null, urls = [], gravador;
 const EXEMPLO = "Numa aldeia piscatória, a Inês, uma rapariga de 12 anos com um casaco amarelo, encontra na praia uma lanterna antiga que só acende quando alguém diz a verdade. O avô Tomás, um velho faroleiro de barba branca, reconhece-a: desapareceu na noite em que o farol se apagou e um barco se perdeu. Ele sempre disse que foi a tempestade. Nessa noite o nevoeiro volta e o farol avaria. Para a lanterna acender e guiar os barcos, o avô tem de contar o que aconteceu: adormeceu. A luz rompe o nevoeiro, os pescadores chegam a salvo, e a Inês senta-se ao lado dele para o ajudar a vigiar.";
 const aviso = m => { $("aviso").hidden = !m; $("aviso").firstChild.textContent = m || ""; if (m) $("aviso").scrollIntoView({ block: "center" }); };
 $("aviso").lastChild.onclick = () => aviso("");
-const falha = e => { aviso(e.message || String(e)); if (e.tipo === "config") ir("def"); if (e.tipo === "config") aviso(e.message); };
+const falha = e => { aviso(e.message || String(e)); if (e.tipo === "config" && vista !== "def") origem = vista; if (e.tipo === "config") ir("def"); if (e.tipo === "config") aviso(e.message); };
 const tenta = (f, ocupado) => async e => { const b = e && e.currentTarget, x = b && b.textContent; aviso(""); if (b) { b.disabled = true; if (ocupado) b.textContent = ocupado; } try { await f(b); } catch (q) { falha(q); } finally { if (b) { b.disabled = false; if (ocupado) b.textContent = x; } } };
 const mudou = () => { clearTimeout(gravador); gravador = setTimeout(() => gravar().catch(falha), 500); };
 const gravar = async () => { clearTimeout(gravador); if (L) await Dados.guardar(L); };
@@ -17,35 +17,52 @@ const opc = (r, o, k, os, d) => el("label", {}, r, el("select", { onchange(e) { 
 // ---------- navegação ----------
 async function ir(v, a) {
   await gravar(); vista = v; if (a) aba = a; urls.splice(0).forEach(URL.revokeObjectURL); if (obs) obs.disconnect();
-  document.body.classList.remove("limpo"); if (v === "inicio") L = null;
-  $("voltar").hidden = v === "inicio"; $("def").hidden = v === "def"; $("sep").hidden = v !== "livro"; $("tit").textContent = v === "livro" ? L.titulo : v === "def" ? "Definições" : v === "novo" ? "Novo livro" : "MangaStudio";
+  document.body.classList.remove("limpo"); if (v === "inicio") L = null; if (v === "livro") await ligar(L);
+  $("voltar").hidden = v === "inicio"; $("def").hidden = v === "def"; $("sep").hidden = v !== "livro"; $("tit").textContent = v === "livro" ? L.titulo : v === "def" ? "Definições" : v === "novo" ? "Novo livro" : v === "elenco" ? "Elenco fixo" : "MangaStudio";
   E.className = v === "livro" && aba === "ler" ? "ler" : ""; E.style.background = "";
-  await ({ inicio, novo, def: definicoes, livro })[v](); scrollTo(0, 0); barra();
+  await ({ inicio, novo, def: definicoes, livro, elenco })[v](); scrollTo(0, 0); barra();
 }
 let origem = "inicio";
 $("voltar").onclick = () => onBack();
 $("def").onclick = () => { origem = vista; ir("def").catch(falha); };
-window.onBack = () => { if (vista === "inicio") return false; if (vista === "def" && origem !== "def" && (origem !== "livro" || L)) ir(origem).catch(falha); else ir("inicio").catch(falha); return true; };
+window.onBack = () => { if (vista === "inicio") return false; if (vista === "elenco") { sairElenco().catch(falha); return true; } if (vista === "def" && origem !== "def" && (origem !== "livro" || L)) ir(origem).catch(falha); else ir("inicio").catch(falha); return true; };
 
 // ---------- início ----------
 async function inicio() {
-  const ls = await Dados.livros(), imp = el("input", { type: "file", accept: "*/*", hidden: true, onchange: tenta(async () => { const f = imp.files[0]; imp.value = ""; if (!f) return; L = await importar(f); await ir("livro", "ler"); }) });
+  const ls = await Dados.livros(), imp = el("input", { type: "file", accept: "*/*", hidden: true, onchange: tenta(async () => { const f = imp.files[0]; imp.value = ""; if (!f) return; const r = await importar(f); if (r.elenco) { await abrirElenco(); return aviso(`${r.n === 1 ? "Entrou 1 personagem" : `Entraram ${r.n} personagens`} no elenco.${r.saltadas ? ` ${r.saltadas} já lá estavam e ficaram como estão.` : ""}`); } L = r; await ir("livro", "ler"); }) });
   E.replaceChildren(el("div", { className: "g" },
     !ls.length && el("div", {}, el("h2", { textContent: "Da ideia à banda desenhada" }), el("p", { textContent: "Escreva uma história. A app faz o guião, desenha as vinhetas a cores e monta tudo para ler a deslizar, como um webtoon." })),
-    bt("Criar um livro", () => ir("novo").catch(falha), "p cheio"), bt("Abrir um livro guardado em ficheiro", () => imp.click(), "cheio"), imp,
+    bt("Criar um livro", () => ir("novo").catch(falha), "p cheio"), bt("Elenco fixo", () => abrirElenco().catch(falha), "cheio"), bt("Abrir um ficheiro guardado", () => imp.click(), "cheio"), imp,
     ls.map(l => { const i = el("img", { alt: "" }); foto(l.capa.id, i).then(ok => ok || i.replaceWith(el("i"))); return el("button", { className: "livro", onclick: () => { L = l; ir("livro", "ler").catch(falha); } }, i, el("span", {}, el("b", { textContent: l.titulo }), el("span", { className: "nota", textContent: `${l.cenas.length} vinhetas, ${ESTILOS[l.estilo][0].toLowerCase()}` }))); })));
 }
-const R = { argumento: "", n: "20", autor: "", estilo: "manhwa" };
-function novo() {
+// ---------- elenco fixo ----------
+let deLivro = null;
+async function abrirElenco() {
+  await gravar(); deLivro = vista === "livro" ? L : null;
+  L = { soElenco: true, id: "elenco", estilo: ESTILOS[Native.get("estilo_elenco")] ? Native.get("estilo_elenco") : "comic", personagens: await Dados.elenco() }; await ir("elenco");
+}
+async function sairElenco() { await gravar(); L = deLivro; deLivro = null; await (L ? ir("livro", "pers") : ir("inicio")); }
+function elenco() {
+  E.replaceChildren(el("div", { className: "g" }, el("p", { style: "margin:0", textContent: "Estas personagens servem para todos os livros. Faça o retrato de cada uma só uma vez: os episódios seguem-no todos." }),
+    el("p", { className: "nota", style: "margin:0", textContent: "Em “Papel na história”, escreva também as alcunhas e o cargo, para o guião a reconhecer." }),
+    opc("Estilo dos retratos", L, "estilo", Object.entries(ESTILOS).map(([k, v]) => [k, v[0]]), () => Native.set("estilo_elenco", L.estilo)), L.personagens.map(cartaoPers),
+    bt("Nova personagem", tenta(async () => { const p = { id: novoId(), nome: "Nova personagem", papel: "", visual: "", ordem: Date.now(), elenco: true }; L.personagens.push(p); await gravar(); elenco(); E.querySelector(`[data-p="${p.id}"]`).scrollIntoView(); }), "cheio"),
+    L.personagens.length && bt("Guardar cópia do elenco", tenta(async () => { await gravar(); await entregar(await copiaElenco(), "Elenco.mangastudio.json", "application/json", false); aviso("Guardado na pasta Transferências/MangaStudio."); }, "A guardar…"), "cheio")));
+}
+
+const R = { fora: new Set(), argumento: "", n: "20", autor: "", estilo: "manhwa" };
+async function novo() {
+  const fixas = await Dados.elenco(); if (fixas.length && !R.visto) { R.visto = true; R.estilo = Native.get("estilo_elenco") || "comic"; } // o mesmo estilo dos retratos
   const arg = el("textarea", { rows: 9, value: R.argumento, oninput(e) { R.argumento = e.target.value; } });
   const sel = (r, k, os) => el("label", {}, r, el("select", { onchange(e) { R[k] = e.target.value; } }, os.map(([v, x]) => el("option", { value: v, textContent: x, selected: R[k] === v }))));
   E.replaceChildren(el("h2", { textContent: "Que história quer contar?" }), el("p", { className: "nota", textContent: "Serve uma ideia, um resumo ou o argumento completo. Se já sabe como são as personagens, descreva-as aqui. Pode juntar imagens delas a seguir." }),
     el("label", {}, "História", arg), el("p", {}, bt("Usar uma história de exemplo", () => { arg.value = R.argumento = EXEMPLO; })),
     el("div", { className: "dois" }, sel("Tamanho", "n", [["12", "Curto, 12 vinhetas"], ["20", "Médio, 20"], ["35", "Longo, 35"], ["55", "Muito longo, 55"]]), sel("Estilo", "estilo", Object.entries(ESTILOS).map(([k, v]) => [k, v[0]]))),
     el("label", { style: "margin-top:14px" }, "Autor", el("input", { value: R.autor, maxLength: 60, oninput(e) { R.autor = e.target.value; } })),
+    fixas.length ? el("div", { className: "cx", style: "margin-bottom:14px" }, el("h3", { textContent: "Elenco fixo a usar" }), el("p", { className: "nota", style: "margin:0", textContent: "Entram no guião só as que a história referir." }), el("div", {}, fixas.map(p => el("label", { className: "esc" }, el("input", { type: "checkbox", checked: !R.fora.has(p.id), onchange(e) { R.fora[e.target.checked ? "delete" : "add"](p.id); } }), p.nome)))) : "",
     bt("Criar guião", tenta(async () => {
       if (R.argumento.trim().length < 15) throw new Erro("Escreva pelo menos uma frase com a ideia da história.");
-      Native.working(true); try { L = await criarGuiao(R.argumento.trim(), +R.n, { autor: R.autor, estilo: R.estilo }); } finally { Native.working(!!TR); }
+      Native.working(true); try { L = await criarGuiao(R.argumento.trim(), +R.n, { autor: R.autor, estilo: R.estilo }, fixas.filter(p => !R.fora.has(p.id))); } finally { Native.working(!!TR); }
       await Dados.guardar(L); R.argumento = ""; await ir("livro", "pers");
     }, "A escrever o guião, 1 a 3 minutos…"), "p cheio"));
 }
@@ -113,19 +130,23 @@ function refazer(id) { gravar().then(vinhetas).then(() => { const e = id && E.qu
 function dupla(x, f) { let a = 0; return bt(x, tenta(async b => { if (Date.now() - a > 4000) { a = Date.now(); b.textContent = "Carregue de novo para apagar"; setTimeout(() => { b.textContent = x; }, 4000); return; } await f(); })); }
 function vinhetas() { E.replaceChildren(el("div", { className: "g" }, el("p", { className: "nota", style: "margin:0", textContent: "A qualidade máxima demora mais e gasta cerca de 13 desenhos normais. Guarde-a para a capa e para as vinhetas difíceis." }),
     bt("Verificar as personagens em todo o livro", tenta(async b => { let n = 0, m = 0; const cs = cenasDe(L).filter(c => c.personagens.length), l = L; try { for (const c of cs) { b.textContent = `A verificar ${++n} de ${cs.length}…`; await reverCena(l, c); if (c.alerta) m++; } } finally { await Dados.guardar(l); } if (L !== l) return; if (vista === "livro" && aba === "vin") vinhetas(); const maus = cs.filter(c => c.alerta).map(c => c === l.capa ? "capa" : l.cenas.indexOf(c) + 1); aviso(m ? "Vinhetas a rever: " + maus.join(", ") + "." : "As personagens estão iguais em todo o livro."); }, "A verificar…")), cartao(L.capa, -1), L.cenas.map(cartao))); }
-function personagens() {
-  const um = p => {
+const cartaoPers = p => {
+    const um = cartaoPers, soLer = p.elenco && !L.soElenco;
     const im = el("img", { alt: "Imagem de " + p.nome }), ac = el("div", { className: "ac" }), f = el("input", { type: "file", accept: "image/*", hidden: true, onchange: tenta(async () => { const x = f.files[0]; if (!x) return; const j = await comoJpeg(x, 1024); await Dados.porImagem("p" + p.id, j); await Dados.porImagem("o" + p.id, j); p.neutro = p.criado = false; await gravar(); troca(); }) });
-    const cx = el("div", { className: "cx" }, el("h3", { textContent: p.nome }), el("p", { className: "nota", style: "margin:0", textContent: p.neutro ? "Retrato pronto. Todos os desenhos seguem esta imagem." : "Ainda sem retrato neutro." }), el("div", { className: "ret" }, im, ac), f, campo("Aspeto, em inglês", p, "visual", { rows: 4, maxLength: 500 }), campo("Papel na história", p, "papel", { rows: 2, maxLength: 300 }));
+    if (soLer) { foto("p" + p.id, im).then(tem => { if (!tem) im.replaceWith(el("i")); ac.append(el("p", { className: "nota", style: "margin:0", textContent: p.neutro ? "Do elenco fixo, com retrato pronto." : "Do elenco fixo, ainda sem retrato neutro." }), bt("Editar no elenco", () => abrirElenco().catch(falha))); }).catch(falha); return el("div", { className: "cx", "data-p": p.id }, el("h3", { textContent: p.nome }), el("div", { className: "ret" }, im, ac)); }
+    const cx = el("div", { className: "cx", "data-p": p.id }, L.soElenco ? campo("Nome", p, "nome", { maxLength: 60 }) : el("h3", { textContent: p.nome }), el("p", { className: "nota", style: "margin:0", textContent: p.neutro ? "Retrato pronto. Todos os desenhos seguem esta imagem." : "Ainda sem retrato neutro." }), el("div", { className: "ret" }, im, ac), f, campo("Aspeto, em inglês", p, "visual", { rows: 4, maxLength: 500 }), campo("Papel na história", p, "papel", { rows: 2, maxLength: 300 }));
     const troca = () => cx.replaceWith(um(p));
     const retrato = m => tenta(async () => { Native.working(true); try { await desenharRetrato(L, p, m); } finally { Native.working(!!TR); } troca(); barra(); }, "A desenhar…");
     foto("p" + p.id, im).then(async tem => { const org = p.neutro && !p.criado && await Dados.imagem("o" + p.id); if (!tem) im.replaceWith(el("i")); ac.append(bt(tem ? "Mudar imagem" : "Escolher imagem", () => f.click()), bt(p.neutro ? "Repetir retrato" : tem ? "Criar retrato neutro" : "Criar retrato", retrato()), tem && bt("Retrato em qualidade máxima", retrato(MAXIMA)) || "",
       org ? bt("Voltar à imagem original", tenta(async () => { await Dados.porImagem("p" + p.id, org); p.neutro = false; await gravar(); troca(); })) : "",
+      L.soElenco ? dupla("Tirar do elenco", async () => { L.personagens = L.personagens.filter(q => q !== p); await Dados.tirarElenco(p); elenco(); }) : bt("Juntar ao elenco fixo", tenta(async () => { if ((await Dados.elenco()).some(q => chaveNome(q.nome) === chaveNome(p.nome))) throw new Erro("Já há uma personagem com esse nome no elenco."); p.elenco = true; await Dados.porElenco(p); await gravar(); troca(); })),
       tem && bt("Ler aspeto da imagem", tenta(async () => { p.visual = await lerAspeto(await Dados.imagem("p" + p.id)); await gravar(); troca(); }, "A ler…")) || ""); }).catch(falha);
+    if (!L.soElenco) Dados.elenco().then(e => { const livres = e.filter(q => !L.personagens.some(r => r.id === q.id)); if (livres.length) cx.append(el("label", {}, "Usar uma do elenco em vez desta", el("select", { onchange: tenta(async s => { const q = livres.find(x => x.id === s.value); if (!q) return; await Dados.tirarImagem("p" + p.id); await Dados.tirarImagem("o" + p.id); Object.assign(p, { id: q.id, visual: q.visual, neutro: q.neutro, criado: q.criado, elenco: true }); await gravar(); personagens(); }) }, el("option", { value: "", textContent: "Escolher" }), livres.map(q => el("option", { value: q.id, textContent: q.nome }))))); }).catch(falha);
     return cx;
-  };
+};
+function personagens() {
   E.replaceChildren(el("div", { className: "g" }, el("p", { style: "margin:0", textContent: "A imagem de cada personagem é seguida em todos os desenhos, mesmo quando aparecem várias juntas. Se não escolher nenhuma, a app cria um retrato." }),
-    el("p", { className: "nota", style: "margin:0", textContent: "Crie o retrato neutro de cada uma e repita até gostar, antes de desenhar o livro. Parte sempre da sua imagem original, e é ele que mantém a personagem igual do princípio ao fim." }), L.personagens.map(um)));
+    el("p", { className: "nota", style: "margin:0", textContent: "Crie o retrato neutro de cada uma e repita até gostar, antes de desenhar o livro. Parte sempre da sua imagem original, e é ele que mantém a personagem igual do princípio ao fim." }), L.personagens.map(cartaoPers)));
 }
 function mais() {
   const exp = (x, f, ext, tipo, part) => bt(x, tenta(async b => { await gravar(); const bl = await f(L, (i, n) => { b.textContent = `A preparar ${i + 1} de ${n}…`; }); await entregar(bl, (L.titulo.replace(/[\\/:*?"<>|]/g, " ").trim() || "Livro") + ext, tipo, !!part); aviso(part ? "" : "Guardado na pasta Transferências/MangaStudio."); }, "A preparar…"), "cheio");

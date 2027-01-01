@@ -76,7 +76,7 @@ function limparCena(c) {
     falas: (c.falas || []).map(f => ({ quem: t(f.quem, 60), texto: t(f.texto, 220), tipo: um(f.tipo, TIPOS, "fala"), lugar: um(f.lugar, LUGARES, "auto") })).filter(f => f.texto).slice(0, 5) };
 }
 function limparLivro(l) {
-  return { id: idOk(l.id), data: Date.now(), titulo: t(l.titulo, 90) || "Sem título", autor: t(l.autor, 60), argumento: t(l.argumento, 30000),
+  return { id: idOk(l.id), data: Date.now(), titulo: t(l.titulo, 90) || "Sem título", autor: t(l.autor, 60), argumento: t(l.argumento, 30000), local: t(l.local, 500),
     estilo: ESTILOS[l.estilo] ? l.estilo : "manhwa", verificar: l.verificar !== false, fundo: um(l.fundo, ["branco", "preto"], "branco"), capa: { ...limparCena(l.capa), formato: "alto", falas: [] },
     personagens: (l.personagens || []).map(p => ({ id: idOk(p.id), nome: t(p.nome, 60), papel: t(p.papel, 300), visual: t(p.visual, 500), neutro: !!p.neutro, criado: !!p.criado, elenco: !!p.elenco })).slice(0, 12),
     cenas: (l.cenas || []).map(limparCena).slice(0, 80) };
@@ -86,8 +86,9 @@ function limparLivro(l) {
 const MODELOS = ["gemini-flash-latest", "gemini-flash-lite-latest"];
 const S = { type: "STRING" }, L_ = x => ({ type: "ARRAY", items: x }), O = p => ({ type: "OBJECT", properties: p, required: Object.keys(p) }), En = l => ({ type: "STRING", enum: l });
 const ESQ_CENA = O({ descricao: S, cena: S, personagens: L_(S), formato: En(Object.keys(FORMATOS)), pausa: En(["curta", "normal", "longa"]), falas: L_(O({ quem: S, texto: S, tipo: En(TIPOS) })) });
-const ESQ_LIVRO = O({ titulo: S, personagens: L_(O({ nome: S, papel: S, visual: S })), capa: O({ descricao: S, cena: S, personagens: L_(S) }), cenas: L_(ESQ_CENA) });
-const REGRA_CENA = `"cena" é a instrução para o modelo de desenho, em inglês corrente, 2 a 4 frases concretas: enquadramento (close-up, upper body, full body, wide shot, low angle...), quem aparece, pelo nome exato, e em que lado, a ação, a expressão da cara, os objetos, o local com móveis e fundo, a luz. Não descrevas cabelo, roupa nem feições das personagens da lista, porque isso é acrescentado à parte. Nunca chames "small", "little" ou "tiny" a um adulto: uma diferença de altura escreve-se "a head shorter, but an adult". Nunca peças texto, letras, balões nem onomatopeias na imagem.`;
+const ESQ_LIVRO = O({ titulo: S, local: S, personagens: L_(O({ nome: S, papel: S, visual: S })), capa: O({ descricao: S, cena: S, personagens: L_(S) }), cenas: L_(ESQ_CENA) });
+const REGRA_CENA = `"cena" é a instrução para o modelo de desenho, em inglês corrente, 2 a 4 frases concretas: enquadramento (close-up, upper body, full body, wide shot, low angle...), quem aparece, pelo nome exato, e em que lado, a ação, a expressão da cara, os objetos, o local com móveis e fundo, a luz. Não descrevas cabelo, roupa nem feições das personagens da lista, porque isso é acrescentado à parte. Nunca chames "small", "little" ou "tiny" a um adulto: uma diferença de altura escreve-se "a head shorter, but an adult". O modelo não vê as outras vinhetas: diz sempre em que sítio se passa esta, com os mesmos móveis das anteriores. Nunca peças texto, letras, balões nem onomatopeias na imagem. Jornais, folhas, cartas, placas, calendários e ecrãs descrevem-se sem escrita ("blank sheets", "a blank name plate", "a newspaper seen from behind").`;
+const REGRA_LOCAL = `em inglês, 2 ou 3 frases para o modelo de desenho: país e cidade, época, que tipo de sítio é o cenário principal e os móveis e materiais que lá há sempre, e como são em geral as pessoas de fundo nesse país. Se o argumento não disser onde se passa, deduz pelos nomes e pela língua.`;
 const elencoTexto = e => e.length ? `
 ELENCO FIXO DA SÉRIE: quando a história falar destas pessoas ou coisas, mesmo por uma alcunha ou pelo cargo, usa exatamente o nome indicado em personagens[].nome, em cenas[].personagens e em falas[].quem. Copia o visual sem o mudar e não inventes outra versão delas. Só entram em personagens as que aparecem nesta história.
 ${JSON.stringify(e.map(p => ({ nome: p.nome, papel: p.papel, visual: p.visual })))}
@@ -98,6 +99,7 @@ Regras:
 - tipo: fala, pensamento, grito ou narracao. Em narracao, quem fica vazio.
 - formato: alto (momentos de impacto, corpo inteiro), quadrado (conversas), largo (cenários, pormenores). Varia.
 - pausa: espaço depois da vinheta. curta em diálogo rápido, normal, longa antes de uma mudança de cena ou de uma revelação.
+- local: ${REGRA_LOCAL}
 - personagens[].visual: em inglês, aparência fixa e concreta: idade, altura e corpo, cabelo, olhos, feições, roupa com cores, um acessório distintivo. Silhuetas e cores bem diferentes entre si. Nos adultos, a idade em anos e sinais dela na cara (rugas, linhas de expressão).
 - ${REGRA_CENA}
 - cenas[].personagens: nomes exatos de quem se vê, no máximo 3. Alterna planos de grupo com planos individuais.
@@ -135,24 +137,33 @@ const criarGuiao = async (arg, n, extra, elenco = []) => {
   for (const c of cenasDe(l)) { c.personagens = c.personagens.map(novo); for (const f of c.falas) f.quem = novo(f.quem); }
   return l;
 };
-const reescreverCena = (l, c) => gemini([{ text: `Escreve a instrução de desenho de uma vinheta de banda desenhada. ${REGRA_CENA}\nDADOS: ` + JSON.stringify({ personagens_na_vinheta: c.personagens, papeis: l.personagens.map(p => [p.nome, p.papel]), descricao: c.descricao, falas: c.falas.map(f => f.texto), instrucao_anterior: c.cena }) }], O({ cena: S })).then(r => t(r.cena, 1400));
+const reescreverCena = (l, c) => gemini([{ text: `Escreve a instrução de desenho de uma vinheta de banda desenhada. ${REGRA_CENA}\nDADOS: ` + JSON.stringify({ local: l.local, personagens_na_vinheta: c.personagens, papeis: l.personagens.map(p => [p.nome, p.papel]), descricao: c.descricao, falas: c.falas.map(f => f.texto), instrucao_anterior: c.cena }) }], O({ cena: S })).then(r => t(r.cena, 1400));
 const lerAspeto = async blob => t((await gemini([{ text: "Descreve a personagem principal desta imagem para a voltar a desenhar sempre igual. Responde em inglês, numa só frase com vírgulas: idade aparente, corpo, cabelo, olhos, feições, roupa com cores, acessórios. Não descrevas pose, expressão, fundo nem efeitos, e não identifiques a pessoa nem a personagem." }, { inlineData: { mimeType: "image/jpeg", data: await b64(blob) } }], O({ visual: S }))).visual, 500);
 
-/** Compara um desenho com as imagens das personagens. Devolve {ok, problema, correcao}. */
-async function verificar(ps, retratos, desenho) {
-  const im = async b => ({ inlineData: { mimeType: "image/jpeg", data: await b64(await comoJpeg(b, 768, 0.85)) } }), partes = [{ text: `Verificas a continuidade de uma banda desenhada. Primeiro vêm as imagens de referência das personagens, por esta ordem: ${ps.map(p => `${p.nome} (${p.visual})`).join("; ")}. A última imagem é a vinheta nova. Confirma se cada personagem da vinheta é claramente a mesma: idade aparente, proporções do corpo, cabelo, barba, feições, roupa e cores. Pose, expressão, ângulo, luz e partes tapadas podem mudar e não são erros. Assinala só diferenças que um leitor notaria, como parecer criança, outra cor de roupa, barba a mais, cabelo diferente ou uma personagem em falta ou repetida. problema: uma frase curta em português europeu, vazia se estiver bem. correcao: uma ou duas frases em inglês para o modelo de desenho, a dizer como cada personagem errada deve ser, vazia se estiver bem.` }];
+/** Livros feitos antes de haver "local" ganham-no na primeira vez que se desenha. */
+async function garantirLocal(l) {
+  if (l.local || l.soElenco || !l.argumento) return;
+  try { l.local = t((await gemini([{ text: `Diz onde se passa esta história. local: ${REGRA_LOCAL}\nARGUMENTO:\n${l.argumento}` }], O({ local: S }))).local, 500); } catch { } // sem quota do Gemini, tenta na vinheta seguinte
+}
+const SEM_ESCRITA = "Every sheet of paper, newspaper, sign, name plate, label and computer monitor is completely blank or shows only soft grey horizontal lines, with no writing of any kind.";
+/** Compara um desenho com as imagens das personagens e procura escrita inventada e cenários trocados. Devolve {ok, problema, correcao}. */
+async function verificar(l, c, ps, retratos, desenho) {
+  const im = async b => ({ inlineData: { mimeType: "image/jpeg", data: await b64(await comoJpeg(b, 768, 0.85)) } });
+  const partes = [{ text: `Verificas a continuidade de uma banda desenhada. ${ps.length ? `Primeiro vêm as imagens de referência das personagens, por esta ordem: ${ps.map(p => `${p.nome} (${p.visual})`).join("; ")}. A última imagem é a vinheta nova. Confirma se cada personagem da vinheta é claramente a mesma: idade aparente, proporções do corpo, cabelo, barba, feições, roupa e cores. Pose, expressão, ângulo, luz e partes tapadas podem mudar e não são erros. Assinala só diferenças que um leitor notaria, como parecer criança, outra cor de roupa, barba a mais, cabelo diferente ou uma personagem em falta ou repetida.` : "A imagem é a vinheta nova e não tem personagens da lista: põe ok a true."} problema: uma frase curta em português europeu sobre as personagens, vazia se estiver bem. correcao: uma ou duas frases em inglês para o modelo de desenho, a dizer como cada personagem errada deve ser, vazia se estiver bem. escrita: true só se na vinheta nova se virem, em jornais, papéis, placas, ecrãs ou noutro sítio, letras coreanas, chinesas, japonesas ou de outro alfabeto que não o latino, mesmo inventadas. sitio: true só se o cenário for claramente de outro tipo de sítio, como uma cozinha em vez de um escritório. O sítio certo é o desta cena: ${c.cena || c.descricao}${l.local ? ` Cenário geral da história: ${l.local}` : ""} Na dúvida, false.` }];
   for (const r of retratos) partes.push(await im(r));
   partes.push(await im(desenho));
-  const r = await gemini(partes, O({ ok: { type: "BOOLEAN" }, problema: S, correcao: S }), [...MODELOS].reverse());
-  return { ok: !!r.ok, problema: t(r.problema, 300), correcao: t(r.correcao, 500) };
+  const BO = { type: "BOOLEAN" }, r = await gemini(partes, O({ ok: BO, problema: S, correcao: S, escrita: BO, sitio: BO }), [...MODELOS].reverse()), mal = ps.length && !r.ok;
+  return { ok: !mal && !r.escrita && !r.sitio,
+    problema: t([mal && (r.problema || "As personagens não estão iguais às imagens de base."), r.escrita && "Há escrita noutro alfabeto.", r.sitio && "O cenário parece ser outro sítio."].filter(Boolean).join(" "), 300),
+    correcao: t([r.escrita && SEM_ESCRITA, r.sitio && "The background must clearly be the place described in the scene and setting, with its usual furniture, and nothing from a kitchen, cafe or shop unless the scene says so.", mal && r.correcao].filter(Boolean).join(" "), 800) };
 }
 
 // ---------- desenhos ----------
 const ESTILOS = {
-  manhwa: ["Manhwa moderno", "Full-color Korean manhwa webtoon illustration, clean crisp lineart, soft cel shading, natural colors, cinematic lighting, detailed background"],
+  manhwa: ["Manhwa moderno", "Modern full-color digital comic illustration, clean crisp lineart, soft cel shading, natural colors, cinematic lighting, detailed background"],
   comic: ["Banda desenhada", "Full-color comic book illustration, bold black ink outlines, cel shading, expressive faces, natural saturated colors, dynamic composition, detailed background"],
-  suave: ["Suave e pastel", "Full-color slice-of-life webtoon illustration, delicate lineart, pastel watercolor tones, warm soft light, detailed cozy background"],
-  manga: ["Manga a preto e branco", "Black and white manga illustration, clean ink lineart, screentone shading, high contrast, no color, detailed background"]
+  suave: ["Suave e pastel", "Full-color slice-of-life comic illustration, delicate lineart, pastel watercolor tones, warm soft light, detailed cozy background"],
+  manga: ["Manga a preto e branco", "Black and white comic illustration, clean ink lineart, screentone shading, high contrast, no color, detailed background"]
 };
 const LIMITE = 10000, NORMAL = "flux-2-klein-4b", MAXIMA = "flux-2-klein-9b";
 // Custos publicados pela Cloudflare (neurons): saída mínima de 1 MP, mais 0,25 MP por imagem de referência.
@@ -186,6 +197,7 @@ async function testarCloudflare(conta, chave) {
   if (r.status !== 200) throw new Erro("A Cloudflare não aceitou estes dados. Confirme o ID da conta e a chave.");
 }
 const SEM_TEXTO = "One single illustration filling the whole frame. No text, no letters, no speech bubbles, no captions, no watermark, no panel borders.";
+const TEM_PAPEL = /paper|document|letter|folder|sign|plate|plaque|calendar|poster|book|screen|monitor|display|note|form\b|forms|label|card|photo|file|ticket|certificate|report|list|receipt|map\b|envelope|magazine/i;
 const presentes = (l, c) => c.personagens.map(n => l.personagens.find(p => p.nome.toLowerCase() === n.toLowerCase())).filter((p, i, a) => p && a.indexOf(p) === i).slice(0, 4);
 /** Frase que fixa a idade, porque os modelos rejuvenescem as personagens mais baixas. */
 function idade(p) { const n = +(/(\d{1,3})[- ]years?[- ]old/i.exec(p.visual) || [])[1]; return n >= 18 ? ` ${p.nome} is an adult who looks ${n} years old, with an adult face, adult head and adult body proportions, never a child or teenager.` : n ? ` ${p.nome} looks ${n} years old.` : ""; }
@@ -193,7 +205,7 @@ function promptCena(l, c, comRef, caras = [], correcao = "") {
   const ps = presentes(l, c);
   const quem = ps.map(p => { const i = comRef.indexOf(p.id); const k = caras.indexOf(p.id); return `${p.nome}${i >= 0 ? ` is the ${coisa(p) ? "object" : "person"} in reference image ${i}${k >= 0 ? `, with a face close-up in reference image ${comRef.length + k}` : ""}` : ""}: ${p.visual}.${idade(p)}`; }).join(" ");
   const fiel = comRef.length ? " Character consistency is the top priority. Keep each character's face, hairstyle, facial hair, age, body type, clothes and clothing colors exactly as in their reference image, but give them the new pose, expression and setting described here." + (comRef.length > 1 ? " They are different people: do not mix their faces or clothes." : "") : "";
-  return `${ESTILOS[l.estilo][1]}. Scene: ${c.cena || c.descricao} ${quem ? "Characters: " + quem : ""}${fiel} ${ps.length > 1 ? "Differences in height are only differences in body height between adults of normal proportions, unless a character is described as a child. " : ""}${correcao ? "Important correction: " + correcao + " " : ""}${c === l.capa ? "Striking cover composition with calm empty space at the top. " : ""}${SEM_TEXTO}`.replace(/\s+/g, " ").trim();
+  return `${ESTILOS[l.estilo][1]}. Scene: ${(c.cena || c.descricao).replace(/[^.!?]$/, "$&.")} ${l.local ? `Setting of the story, unless the scene says it happens somewhere else: ${l.local} ` : ""}${quem ? "Characters: " + quem : ""}${fiel} ${ps.length > 1 ? "Differences in height are only differences in body height between adults of normal proportions, unless a character is described as a child. " : ""}${correcao ? "Important correction: " + correcao + " " : ""}${c === l.capa ? "Striking cover composition with calm empty space at the top. " : ""}${SEM_TEXTO}${TEM_PAPEL.test(c.cena || c.descricao) ? " " + SEM_ESCRITA : ""}`.replace(/\s+/g, " ").trim();
 }
 const coisa = p => /\b(robot|machine|kiosk|device)\b/i.test(p.visual);
 /** O retrato parte sempre da imagem original, para as repetições não se afastarem dela. */
@@ -212,24 +224,24 @@ async function recorteCara(blob) {
   return new Promise(r => c.toBlob(r, "image/jpeg", 0.93));
 }
 async function desenharCena(l, c, modelo = NORMAL, aviso = () => { }) {
-  await ligar(l);
+  await ligar(l); await garantirLocal(l);
   const ps = presentes(l, c), refs = [], caras = [], rec = [];
   for (const p of ps) refs.push(await Dados.imagem("p" + p.id) || await desenharRetrato(l, p));
   for (const [i, p] of ps.entries()) if (ps.length <= 2 && p.neutro && !coisa(p)) { rec.push(await recorteCara(refs[i])); caras.push(p.id); }
   const [w, h] = FORMATOS[c.formato], fazer = corr => cloudflare(modelo, promptCena(l, c, ps.map(p => p.id), caras, corr), w, h, [...refs, ...rec]);
   const guardar = async im => { const ant = await Dados.imagem(c.id); if (ant) await Dados.porImagem(c.id + "_ant", ant); await Dados.porImagem(c.id, im); };
-  const ver = async im => { try { return await verificar(ps, refs, im); } catch { return null; } }; // sem quota do Gemini, o desenho fica como está
+  const ver = async im => { try { return await verificar(l, c, ps, refs, im); } catch { return null; } }; // sem quota do Gemini, o desenho fica como está
   let im = await fazer(""), v = null; c.alerta = "";
-  if (l.verificar !== false && ps.length) {
-    aviso("A comparar as personagens…"); v = await ver(im);
-    if (v && !v.ok) { await guardar(im); aviso("A corrigir as personagens…"); im = await fazer(v.correcao || v.problema); v = await ver(im); if (v && !v.ok) c.alerta = v.problema; }
+  if (l.verificar !== false) {
+    aviso("A verificar o desenho…"); v = await ver(im);
+    if (v && !v.ok) { await guardar(im); aviso("A corrigir o desenho…"); im = await fazer(v.correcao || v.problema); v = await ver(im); if (v && !v.ok) c.alerta = v.problema; }
   }
   await guardar(im); await Dados.guardar(l);
 }
 async function reverCena(l, c) {
-  const im = await Dados.imagem(c.id), ps = presentes(l, c), refs = []; if (!im || !ps.length) return;
+  const im = await Dados.imagem(c.id), ps = presentes(l, c), refs = []; if (!im) return;
   for (const p of ps) { const r = await Dados.imagem("p" + p.id); if (!r) return; refs.push(r); }
-  const v = await verificar(ps, refs, im); c.alerta = v.ok ? "" : v.problema || "As personagens não estão iguais às imagens de base.";
+  const v = await verificar(l, c, ps, refs, im); c.alerta = v.ok ? "" : v.problema;
 }
 
 // ---------- montagem da tira ----------
